@@ -12,7 +12,8 @@ const GUEST_ID = '11111111-1111-4111-8111-111111111111'
 const request = (body: Record<string, unknown>) =>
   new Request('http://localhost/api/auth/guest/register', {
     method: 'POST',
-    headers: { 'x-forwarded-for': `10.0.0.${Math.floor(Math.random() * 250) + 1}` },
+    // IP fija: el limite por IP (60 por minuto) no se alcanza con estos pocos pedidos
+    headers: { 'x-forwarded-for': '10.0.0.1' },
     body: JSON.stringify(body),
   })
 
@@ -30,11 +31,11 @@ describe('POST /api/auth/guest/register', () => {
     expect(guestRegister).not.toHaveBeenCalled()
   })
 
-  it('con captcha valido registra al invitado', async () => {
+  it('con captcha valido pasa al registro en la base', async () => {
     vi.mocked(verifyCaptcha).mockResolvedValue(true)
     vi.mocked(guestRegister).mockResolvedValue({ status: 'closed' } as Awaited<ReturnType<typeof guestRegister>>)
     const res = await POST(request({ guestId: GUEST_ID, pin: '1234', captcha: 'ok' }))
-    expect(verifyCaptcha).toHaveBeenCalledWith('ok', expect.any(String))
+    expect(verifyCaptcha).toHaveBeenCalledWith('ok', '10.0.0.1')
     expect(guestRegister).toHaveBeenCalledOnce()
     expect(res.status).toBe(403)
   })

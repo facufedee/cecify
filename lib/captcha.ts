@@ -4,8 +4,6 @@
 // Con la clave, si la verificacion falla o Cloudflare no responde, NO se deja pasar.
 const VERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
 
-export const captchaEnabled = () => Boolean(process.env.TURNSTILE_SECRET_KEY)
-
 export const verifyCaptcha = async (token: unknown, ip?: string): Promise<boolean> => {
   const secret = process.env.TURNSTILE_SECRET_KEY
   if (!secret) {

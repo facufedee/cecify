@@ -42,7 +42,7 @@ else if (env.JWT_SECRET.length < 32) bad('JWT_SECRET tiene menos de 32 caractere
 else ok('JWT_SECRET')
 if (Boolean(env.NEXT_PUBLIC_TURNSTILE_SITE_KEY) !== Boolean(env.TURNSTILE_SECRET_KEY)) {
   bad('Turnstile: tienen que estar las dos claves (NEXT_PUBLIC_TURNSTILE_SITE_KEY y TURNSTILE_SECRET_KEY) o ninguna')
-} else if (!env.TURNSTILE_SECRET_KEY) warn('Sin captcha (TURNSTILE_*): en desarrollo no se pide', 'En produccion son obligatorias: sin ellas se rechaza crear un casamiento y el login de organizadores')
+} else if (!env.TURNSTILE_SECRET_KEY) bad('Faltan las claves del captcha (TURNSTILE_*)', 'En produccion son obligatorias: sin ellas se rechaza el login de organizadores, crear un casamiento y el registro de invitados. En desarrollo no se pide')
 else if (env.TURNSTILE_SECRET_KEY.startsWith('1x0000')) warn('Turnstile con las claves de PRUEBA de Cloudflare (siempre aprueban)', 'En produccion cargá las reales')
 else ok('Captcha (Turnstile)')
 const vapid = [env.NEXT_PUBLIC_VAPID_PUBLIC_KEY, env.VAPID_PRIVATE_KEY, env.VAPID_SUBJECT].filter(Boolean).length
