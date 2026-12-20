@@ -41,6 +41,7 @@ const codeErrorMessage = (status: number, data: { error?: string; code?: string 
 //   2. Buscar tu nombre en la lista y tu PIN de 4 numeros.
 //      Primera vez (con el registro habilitado): te elegis e inventas tu PIN.
 //      Despues: tu nombre y tu PIN, desde cualquier celular (aunque el registro este cerrado).
+//      POC (GUEST_SHARED_PIN en el servidor): sin PIN, tocar tu nombre ya te hace entrar.
 // Con la sesion abierta en este celular, entra directo.
 export default function LoginPage() {
   const router = useRouter()
@@ -50,6 +51,8 @@ export default function LoginPage() {
   const [codeDraft, setCodeDraft] = useState('')
   const [codeError, setCodeError] = useState<string | null>(null)
   const [registrationOpen, setRegistrationOpen] = useState<boolean | null>(null)
+  // POC (GUEST_SHARED_PIN): se entra solo eligiendo el nombre, sin PIN
+  const [sharedPin, setSharedPin] = useState(false)
   const [selected, setSelected] = useState<Guest | null>(null)
 
   // Busca el casamiento por codigo; si existe, lo guarda en el celular y pasa a buscar el nombre
@@ -66,6 +69,7 @@ export default function LoginPage() {
       rememberWeddingCode(code)
       setWedding({ code, partnerA: data.partnerA, partnerB: data.partnerB })
       setRegistrationOpen(data.registrationOpen === true)
+      setSharedPin(data.sharedPin === true)
       setSelected(null)
       setCodeError(null)
       setPhase('guest')
@@ -131,6 +135,8 @@ export default function LoginPage() {
           </div>
         ) : phase === 'code' || !wedding ? (
           <CodeStep initial={codeDraft} error={codeError} onSubmit={lookup} />
+        ) : sharedPin ? (
+          <SearchName code={wedding.code} labels={labels} registrationOpen={registrationOpen} sharedPin onEnter={enter} />
         ) : selected ? (
           selected.claimed ? (
             <EnterPin guest={selected} code={wedding.code} labels={labels} onBack={() => setSelected(null)} onEnter={enter} />
@@ -217,22 +223,48 @@ function CodeStep({ initial, error, onSubmit }: { initial: string; error: string
   )
 }
 
+// Con PIN propio: tocar el nombre pasa a poner o inventar el PIN (onPick).
+// POC sin PIN (sharedPin): tocar el nombre ya entra (onEnter).
 function SearchName({
   code,
   labels,
   registrationOpen,
+  sharedPin = false,
   onPick,
+  onEnter,
 }: {
   code: string
   labels: Labels
   registrationOpen: boolean | null
-  onPick: (g: Guest) => void
+  sharedPin?: boolean
+  onPick?: (g: Guest) => void
+  onEnter?: (token: string) => void
 }) {
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<Guest[] | null>(null)
   const [searching, setSearching] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [entering, setEntering] = useState<string | null>(null) // id del nombre tocado (sin PIN)
   const lastQuery = useRef('')
+
+  const pick = async (g: Guest) => {
+    if (!sharedPin) return onPick?.(g)
+    setEntering(g.id)
+    setError(null)
+    try {
+      const { ok, data } = await post('/api/auth/guest/enter', { guestId: g.id, code })
+      if (ok) return onEnter?.(data.token)
+      setError(
+        data.code === 'CLOSED'
+          ? 'Registro momentáneamente inhabilitado. Se abre cuando empiece la fiesta: probá de nuevo más tarde.'
+          : (data.error ?? 'No se pudo entrar')
+      )
+    } catch {
+      setError('Sin conexión, probá de nuevo')
+    } finally {
+      setEntering(null)
+    }
+  }
 
   // Busca mientras escribe (con una pausa corta para no mandar un pedido por letra)
   useEffect(() => {
@@ -265,7 +297,8 @@ function SearchName({
     <div className="space-y-4">
       {registrationOpen === false && (
         <p className="rounded-xl bg-amber-50 px-3 py-2 text-center text-xs text-amber-900">
-          El registro de invitados nuevos está momentáneamente inhabilitado. Si ya entraste, buscá tu nombre y poné tu PIN.
+          El registro de invitados nuevos está momentáneamente inhabilitado.{' '}
+          {sharedPin ? 'Si ya entraste, buscá tu nombre.' : 'Si ya entraste, buscá tu nombre y poné tu PIN.'}
         </p>
       )}
       <label className="block text-sm">
@@ -305,14 +338,20 @@ function SearchName({
               <li key={g.id}>
                 <button
                   type="button"
-                  onClick={() => onPick(g)}
-                  className="flex w-full items-center justify-between gap-3 rounded-xl border border-neutral-200 px-4 py-3 text-left transition hover:border-[#4A7C59]"
+                  onClick={() => void pick(g)}
+                  disabled={entering !== null}
+                  aria-busy={entering === g.id}
+                  className="flex w-full items-center justify-between gap-3 rounded-xl border border-neutral-200 px-4 py-3 text-left transition hover:border-[#4A7C59] disabled:opacity-60"
                 >
                   <span className="min-w-0">
                     <span className="block truncate font-medium">{g.name}</span>
                     {isSide(g.side) && <span className="block text-xs text-neutral-500">{labels[g.side]}</span>}
                   </span>
-                  {g.claimed && <Lock size={16} className="shrink-0 text-neutral-500" aria-label="Ya registrado: entra con PIN" />}
+                  {entering === g.id ? (
+                    <Loader2 size={16} className="shrink-0 animate-spin text-[#4A7C59]" aria-label="Entrando" />
+                  ) : (
+                    !sharedPin && g.claimed && <Lock size={16} className="shrink-0 text-neutral-500" aria-label="Ya registrado: entra con PIN" />
+                  )}
                 </button>
               </li>
             ))}

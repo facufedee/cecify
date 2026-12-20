@@ -73,6 +73,7 @@ Ver `.env.example`. Las importantes:
 | `SOCKET_SECRET` | clave compartida app ↔ servidor de sockets (también en `cecify-socket`) |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | captcha "no soy un robot" (Cloudflare Turnstile) en la entrada con el QR de la fiesta y en el login de organizadores. Sin ellas no se pide (desarrollo); con ellas, si la verificación falla no se deja entrar. Para probar: `1x00000000000000000000AA` / `1x0000000000000000000000000000000AA` (claves de prueba de Cloudflare, siempre aprueban) |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | notificaciones push (`npx web-push generate-vapid-keys`; el subject es un `mailto:` o `https://` real). Sin ellas quedan apagadas |
+| `GUEST_SHARED_PIN` | **solo para la prueba de concepto**. Con un PIN de 4 números (por ejemplo `1234`), los invitados entran solo eligiendo su nombre, sin PIN: por detrás todos usan ese. Cualquiera con el link puede entrar como cualquier invitado. La primera entrada de cada nombre necesita el registro abierto en el panel. Un nombre que ya tenía su propio PIN no entra hasta que los novios se lo reinicien. Sacala para volver a los PIN propios |
 
 ## Cómo está armado
 
