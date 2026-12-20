@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ArrowLeft, Heart, Loader2, Lock, Search } from 'lucide-react'
+import Captcha, { CAPTCHA_SITE_KEY } from '@/components/app/Captcha'
 import { getToken, setToken } from '@/lib/client-auth'
 import { NAME_MAX } from '@/lib/guests'
 import { cleanPin, PIN_LENGTH } from '@/lib/pin'
@@ -421,6 +422,9 @@ function CreatePin({
   const [repeat, setRepeat] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // Solo el registro pide captcha (el ingreso con nombre + PIN no)
+  const [captcha, setCaptcha] = useState<string | null>(null)
+  const [captchaKey, setCaptchaKey] = useState(0)
   // El registro cerrado es solo para gente nueva: a quien le reiniciaron el PIN lo deja inventar otro
   const [closed, setClosed] = useState(registrationOpen === false && !guest.returning)
 
@@ -440,16 +444,24 @@ function CreatePin({
 
   const mismatch = repeat.length === PIN_LENGTH && pin !== repeat
 
+  // Cada verificacion sirve una sola vez: despues de un intento fallido hay que volver a verificar
+  const resetCaptcha = () => {
+    setCaptcha(null)
+    setCaptchaKey((k) => k + 1)
+  }
+
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
     setBusy(true)
     setError(null)
     try {
-      const { ok, data } = await post('/api/auth/guest/register', { guestId: guest.id, pin, code })
+      const { ok, data } = await post('/api/auth/guest/register', { guestId: guest.id, pin, code, captcha })
       if (ok) return onEnter(data.token)
+      resetCaptcha()
       if (data.code === 'CLOSED') return setClosed(true)
       setError(data.error ?? 'No se pudo entrar')
     } catch {
+      resetCaptcha()
       setError('Sin conexión, probá de nuevo')
     } finally {
       setBusy(false)
@@ -499,7 +511,12 @@ function CreatePin({
           {error}
         </p>
       )}
-      <button type="submit" disabled={busy || pin.length !== PIN_LENGTH || pin !== repeat} className={primary}>
+      <Captcha key={captchaKey} onToken={setCaptcha} />
+      <button
+        type="submit"
+        disabled={busy || pin.length !== PIN_LENGTH || pin !== repeat || (CAPTCHA_SITE_KEY !== '' && !captcha)}
+        className={primary}
+      >
         {busy && <Loader2 size={18} className="animate-spin" />} Soy yo — Entrar
       </button>
       <p className="text-center text-xs text-neutral-500">Elegí solo tu nombre: si elegís el de otra persona, ella no va a poder entrar.</p>
