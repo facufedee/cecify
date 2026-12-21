@@ -1,12 +1,21 @@
 import { getAuth, unauthorized } from '@/lib/api-auth'
-import { unreadTotal } from '@/lib/db'
+import { countNewNotifications, unreadTotal } from '@/lib/db'
 
+// Contadores de la barra: mensajes sin leer y notificaciones nuevas (juntos para no duplicar el polling)
 export async function GET(req: Request) {
   const auth = await getAuth(req)
   if (!auth) return unauthorized()
 
   try {
-    return Response.json({ unread: await unreadTotal(auth.userId) })
+    const [unread, notifications] = await Promise.all([
+      unreadTotal(auth.userId),
+      // Que falle este contador no tiene que apagar el de mensajes
+      countNewNotifications(auth.userId).catch((error) => {
+        console.error('notifications/count error:', error)
+        return 0
+      }),
+    ])
+    return Response.json({ unread, notifications })
   } catch (error) {
     console.error('messages/unread error:', error)
     return Response.json({ error: 'Error del servidor' }, { status: 500 })

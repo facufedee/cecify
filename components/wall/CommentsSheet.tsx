@@ -1,15 +1,78 @@
 'use client'
 
 import { useDialog } from '@/components/a11y/useDialog'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
-import { Flag, Loader2 } from 'lucide-react'
+import { Flag, Heart, Loader2, X } from 'lucide-react'
 import StoryRing from '@/components/wall/StoryRing'
 import { authFetch } from '@/lib/client-auth'
 import { formatShortAgo } from '@/lib/format'
 import type { WallComment, WallPhoto } from '@/lib/db'
 
 const MAX_LENGTH = 300
+
+function CommentRow({
+  comment: c,
+  mine,
+  onLike,
+  onReply,
+  onReport,
+}: {
+  comment: WallComment
+  mine: boolean
+  onLike: (c: WallComment) => void
+  onReply: (c: WallComment) => void
+  onReport: (c: WallComment) => void
+}) {
+  return (
+    <div className="flex gap-3">
+      <StoryRing src={c.authorPhoto} size={c.parentId ? 26 : 34} ring={false} />
+      <div className="min-w-0 flex-1 text-sm">
+        <p className="break-words">
+          <span className="mr-1.5 font-semibold">{c.authorName}</span>
+          {c.replyToName && <span className="mr-1 text-ig-link">@{c.replyToName}</span>}
+          {c.body}
+        </p>
+        <div className="mt-1 flex items-center gap-4 text-xs text-ig-muted">
+          <span>{formatShortAgo(c.createdAt)}</span>
+          {c.likesCount > 0 && <span className="font-semibold">{c.likesCount} Me gusta</span>}
+          <button
+            type="button"
+            onClick={() => onReply(c)}
+            aria-label={`Responder a ${c.authorName}`}
+            className="tap relative font-semibold"
+          >
+            Responder
+          </button>
+          {!mine && (
+            <button
+              type="button"
+              onClick={() => onReport(c)}
+              aria-label={`Reportar el comentario de ${c.authorName}`}
+              className="tap relative"
+            >
+              <Flag size={13} />
+            </button>
+          )}
+        </div>
+      </div>
+      <button
+        type="button"
+        onClick={() => onLike(c)}
+        aria-label={`Me gusta el comentario de ${c.authorName}`}
+        aria-pressed={c.likedByMe}
+        className="tap relative mt-1 shrink-0 self-start p-1"
+      >
+        <Heart
+          size={16}
+          strokeWidth={c.likedByMe ? 0 : 2}
+          fill={c.likedByMe ? 'currentColor' : 'none'}
+          className={c.likedByMe ? 'text-ig-like' : 'text-ig-muted'}
+        />
+      </button>
+    </div>
+  )
+}
 
 export default function CommentsSheet({
   photo,
@@ -28,7 +91,18 @@ export default function CommentsSheet({
   const [text, setText] = useState('')
   const [posting, setPosting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [replyTo, setReplyTo] = useState<WallComment | null>(null)
   const endRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const liking = useRef(new Set<string>())
+
+  // Un solo nivel: cada comentario principal con sus respuestas en orden
+  const threads = useMemo(() => {
+    const all = comments ?? []
+    return all
+      .filter((c) => !c.parentId)
+      .map((root) => ({ root, replies: all.filter((c) => c.parentId === root.id) }))
+  }, [comments])
 
   const dialogRef = useDialog<HTMLDivElement>(onClose)
   useEffect(() => {
@@ -46,7 +120,30 @@ export default function CommentsSheet({
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end' })
-  }, [comments?.length])
+  }, [threads.length]) // una respuesta queda en su hilo: no mueve la lista al final
+
+  const startReply = (c: WallComment) => {
+    setReplyTo(c)
+    inputRef.current?.focus()
+  }
+
+  const like = async (c: WallComment) => {
+    if (liking.current.has(c.id)) return
+    liking.current.add(c.id)
+    const patch = (changes: Partial<WallComment>) =>
+      setComments((prev) => prev?.map((x) => (x.id === c.id ? { ...x, ...changes } : x)) ?? null)
+    patch({ likedByMe: !c.likedByMe, likesCount: Math.max(0, c.likesCount + (c.likedByMe ? -1 : 1)) })
+    try {
+      const res = await authFetch(`/api/comments/${c.id}/like`, { method: 'POST' })
+      if (!res.ok) throw new Error()
+      const data = await res.json()
+      patch({ likedByMe: data.liked, likesCount: data.likesCount })
+    } catch {
+      patch({ likedByMe: c.likedByMe, likesCount: c.likesCount })
+    } finally {
+      liking.current.delete(c.id)
+    }
+  }
 
   const post = async () => {
     const content = text.trim()
@@ -57,12 +154,13 @@ export default function CommentsSheet({
       const res = await authFetch(`/api/photos/${photo.id}/comments`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ content }),
+        body: JSON.stringify({ content, replyTo: replyTo?.id }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error ?? 'No se pudo publicar el comentario')
       setComments((prev) => [...(prev ?? []), data.comment])
       setText('')
+      setReplyTo(null)
       onAdded(photo.id)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo publicar el comentario')
@@ -122,23 +220,15 @@ export default function CommentsSheet({
             </div>
           )}
 
-          {comments?.map((c) => (
-            <div key={c.id} className="flex gap-3">
-              <StoryRing src={c.authorPhoto} size={34} ring={false} />
-              <p className="text-sm">
-                <span className="mr-1.5 font-semibold">{c.authorName}</span>
-                {c.body}
-                <span className="mt-0.5 block text-xs text-ig-muted">{formatShortAgo(c.createdAt)}</span>
-              </p>
-              {c.authorId !== myId && (
-                <button
-                  type="button"
-                  onClick={() => onReport(c)}
-                  aria-label={`Reportar el comentario de ${c.authorName}`}
-                  className="ml-auto shrink-0 self-start p-1 text-ig-muted"
-                >
-                  <Flag size={14} />
-                </button>
+          {threads.map(({ root, replies }) => (
+            <div key={root.id} className="space-y-3">
+              <CommentRow comment={root} mine={root.authorId === myId} onLike={like} onReply={startReply} onReport={onReport} />
+              {replies.length > 0 && (
+                <div role="group" aria-label={`Respuestas a ${root.authorName}`} className="space-y-3 pl-11">
+                  {replies.map((r) => (
+                    <CommentRow key={r.id} comment={r} mine={r.authorId === myId} onLike={like} onReply={startReply} onReport={onReport} />
+                  ))}
+                </div>
               )}
             </div>
           ))}
@@ -151,6 +241,15 @@ export default function CommentsSheet({
           </p>
         )}
 
+        {replyTo && (
+          <div className="flex items-center justify-between bg-ig-soft px-4 py-2 text-xs text-ig-muted">
+            <span className="truncate">Respondiendo a {replyTo.authorName}</span>
+            <button type="button" onClick={() => setReplyTo(null)} aria-label="Cancelar la respuesta" className="tap relative">
+              <X size={16} />
+            </button>
+          </div>
+        )}
+
         <form
           onSubmit={(e) => {
             e.preventDefault()
@@ -159,11 +258,12 @@ export default function CommentsSheet({
           className="flex items-center gap-3 border-t border-ig-soft px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3"
         >
           <input
+            ref={inputRef}
             value={text}
             onChange={(e) => setText(e.target.value)}
             maxLength={MAX_LENGTH}
-            placeholder="Agrega un comentario..."
-            aria-label="Comentario"
+            placeholder={replyTo ? `Respondele a ${replyTo.authorName}...` : 'Agrega un comentario...'}
+            aria-label={replyTo ? `Respuesta a ${replyTo.authorName}` : 'Comentario'}
             autoComplete="off"
             className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-ig-muted"
           />

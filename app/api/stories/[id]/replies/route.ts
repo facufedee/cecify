@@ -57,7 +57,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       await sendPush(reply.ownerId, {
         title: name,
         body: `Respondió a tu historia: ${content}`,
-        url: '/photos',
+        url: '/photos/notifications',
         tag: `story-reply-${id}-${auth.userId}`,
       })
     })
