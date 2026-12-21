@@ -1,9 +1,10 @@
 import { getAuth, unauthorized } from '@/lib/api-auth'
-import { generateToken, MAX_SESSION_SECONDS } from '@/lib/auth'
+import { generateToken, maxSessionFor } from '@/lib/auth'
 import { rateLimit } from '@/lib/rate-limit'
 
 // Renueva el token mientras la sesion siga vigente: mantiene el inicio de la sesion original (no se
-// puede renovar para siempre: pasadas MAX_SESSION_SECONDS hay que volver a entrar) y trae el rol actual.
+// puede renovar para siempre: pasado el tope del rol actual, 30 dias invitados y 72 h organizadores,
+// hay que volver a entrar) y trae el rol actual.
 export async function POST(req: Request) {
   const auth = await getAuth(req)
   if (!auth) return unauthorized()
@@ -13,7 +14,7 @@ export async function POST(req: Request) {
   }
 
   const now = Math.floor(Date.now() / 1000)
-  if (now - auth.sessionStart > MAX_SESSION_SECONDS) {
+  if (now - auth.sessionStart >= maxSessionFor(auth.role)) {
     return Response.json({ error: 'La sesión venció, entrá de nuevo', code: 'SESSION_EXPIRED' }, { status: 401 })
   }
 

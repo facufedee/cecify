@@ -46,8 +46,11 @@ export const tokenSecondsLeft = () => {
   }
 }
 
-// Se renueva cuando faltan menos de 8 h de las 12 h del token: quien usa la app durante la fiesta no se
-// queda afuera a mitad de la noche. Una sesion revocada o vencida (401) manda a /login (lo hace authFetch).
+// Se renueva cuando faltan menos de 8 h para que venza el token (12 h los organizadores, hasta su tope de 72 h):
+// quien usa la app durante la fiesta no se queda afuera a mitad de la noche. El de los invitados ya dura los
+// 30 dias de su sesion, asi que en la practica no se renueva. Se revisa con setInterval cada 15 min (MeProvider),
+// nunca con un setTimeout hasta el vencimiento (que se pasaria del maximo de ~24,8 dias con tokens de 30 dias).
+// Una sesion revocada o vencida (401) manda a /login (lo hace authFetch).
 const REFRESH_WHEN_LEFT_SECONDS = 8 * 60 * 60
 let refreshing: Promise<void> | null = null
 

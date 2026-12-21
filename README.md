@@ -74,6 +74,7 @@ Ver `.env.example`. Las importantes:
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | captcha "no soy un robot" (Cloudflare Turnstile) en la entrada con el QR de la fiesta y en el login de organizadores. Sin ellas no se pide (desarrollo); con ellas, si la verificación falla no se deja entrar. Para probar: `1x00000000000000000000AA` / `1x0000000000000000000000000000000AA` (claves de prueba de Cloudflare, siempre aprueban) |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | notificaciones push (`npx web-push generate-vapid-keys`; el subject es un `mailto:` o `https://` real). Sin ellas quedan apagadas |
 | `CRON_SECRET` | protege el ping diario (`/api/cron/keepalive`, programado en `vercel.json`) que evita que el plan gratis de Supabase pause el proyecto tras unos 7 días sin uso. Cualquier texto largo y al azar (`openssl rand -hex 32`); Vercel lo manda solo al llamar al cron. Sin esta variable, en producción el ping se rechaza |
+| `WEDDING_CODE` | código del casamiento (6 letras y números, por ejemplo `ABC234`). La app es de un solo casamiento: con esta variable el login no pide el código y los invitados buscan su nombre directo. Sin ella (o mal escrita), el login pide el código como antes |
 | `GUEST_SHARED_PIN` | **solo para la prueba de concepto**. Con un PIN de 4 números (por ejemplo `1234`), los invitados entran solo eligiendo su nombre, sin PIN: por detrás todos usan ese. Cualquiera con el link puede entrar como cualquier invitado. La primera entrada de cada nombre necesita el registro abierto en el panel. Un nombre que ya tenía su propio PIN no entra hasta que los novios se lo reinicien. Sacala para volver a los PIN propios |
 
 ## Cómo está armado
@@ -106,7 +107,8 @@ Decisiones de diseño que conviene conocer:
 - **Chat:** se paginan los mensajes hacia atrás (`?before=`) y el "Visto" sale de `chat_read_state` (hasta cuándo leyó la otra
   persona lo que enviaste). Avisa en vivo con el evento `messages:read`, que tiene que estar en la lista permitida de `cecify-socket`.
 - **Sesiones revocables:** el JWT lleva una versión de sesión (`users.session_version`) y `getAuth` la compara con la base en
-  cada pedido (caché de 10 s). Se renueva solo con `/api/auth/refresh` y se cierra en todos los dispositivos con
+  cada pedido (caché de 10 s). Los invitados quedan logueados hasta 30 días; los organizadores, 12 h renovables hasta
+  72 h. Se renueva solo con `/api/auth/refresh` y se cierra en todos los dispositivos con
   `/api/auth/logout-all` o desde el panel. Toda ruta nueva tiene que usar `await getAuth(req)`.
 - **Entrar (invitados):** una sola pantalla (`/login`): buscar el nombre en la lista y un PIN de 4 números. La primera vez
   (solo con el registro abierto desde *Registro* en el panel) la persona se elige e inventa su PIN; después entra con su

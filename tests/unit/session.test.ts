@@ -9,13 +9,15 @@ vi.mock('@/lib/db', () => ({ getSessionInfo: vi.fn(), getUserRole: vi.fn() }))
 
 import jwt from 'jsonwebtoken'
 import { getAuth, requireRole } from '@/lib/api-auth'
-import { generateToken, MAX_SESSION_SECONDS, TOKEN_TTL_SECONDS, verifyToken } from '@/lib/auth'
+import { POST as refresh } from '@/app/api/auth/refresh/route'
+import { generateToken, MAX_SESSION_SECONDS, maxSessionFor, TOKEN_TTL_SECONDS, tokenTtlFor, verifyToken } from '@/lib/auth'
 import { getSessionInfo, getUserRole } from '@/lib/db'
 import { clearSessionCache, forgetSession, loadSession, SESSION_CACHE_MS } from '@/lib/session'
 
 const req = (token?: string) =>
   new Request('http://x/api', { headers: token ? { authorization: `Bearer ${token}` } : {} })
 
+const DAY = 24 * 3600
 const info = vi.mocked(getSessionInfo)
 const role = vi.mocked(getUserRole)
 
@@ -34,8 +36,25 @@ describe('token', () => {
   })
 
   it('al renovar conserva el inicio de la sesion original', () => {
-    const t = verifyToken(generateToken('u1', 'guest', { version: 1, sessionStart: 1000 }))!
-    expect(t.sa).toBe(1000)
+    const start = Math.floor(Date.now() / 1000) - 3600
+    const t = verifyToken(generateToken('u1', 'guest', { version: 1, sessionStart: start }))!
+    expect(t.sa).toBe(start)
+  })
+
+  it('los invitados quedan logueados 30 dias; organizadores 12 h (tope 72 h)', () => {
+    const guest = verifyToken(generateToken('u1', 'guest'))!
+    expect(guest.exp! - guest.iat!).toBe(30 * DAY)
+    const admin = verifyToken(generateToken('u1', 'admin'))!
+    expect(admin.exp! - admin.iat!).toBe(12 * 3600)
+    expect(tokenTtlFor('superadmin')).toBe(12 * 3600)
+    expect(maxSessionFor('guest')).toBe(30 * DAY)
+    expect(maxSessionFor('admin')).toBe(72 * 3600)
+  })
+
+  it('al renovar, el token nunca vence despues del tope de la sesion', () => {
+    const start = Math.floor(Date.now() / 1000) - 29 * DAY
+    const t = verifyToken(generateToken('u1', 'guest', { sessionStart: start }))!
+    expect(t.exp).toBe(start + 30 * DAY)
   })
 
   it('rechaza firmas ajenas y basura', () => {
@@ -114,15 +133,57 @@ describe('getAuth', () => {
 
   it('el inicio de sesion sale del token; en uno viejo, de cuando se emitio', async () => {
     info.mockResolvedValue({ version: 0, role: 'guest' })
-    expect((await getAuth(req(generateToken('u1', 'guest', { sessionStart: 12345 }))))?.sessionStart).toBe(12345)
+    const start = Math.floor(Date.now() / 1000) - 3600
+    expect((await getAuth(req(generateToken('u1', 'guest', { sessionStart: start }))))?.sessionStart).toBe(start)
     const legacy = jwt.sign({ userId: 'u1', role: 'guest' }, 'secreto-de-prueba', { expiresIn: 60 })
     const iat = (jwt.decode(legacy) as { iat: number }).iat
     clearSessionCache()
     expect((await getAuth(req(legacy)))?.sessionStart).toBe(iat)
   })
 
+  it('un invitado que paso a organizador pierde la sesion de 30 dias: rige el tope de 72 h', async () => {
+    const token = generateToken('u1', 'guest', { sessionStart: Math.floor(Date.now() / 1000) - 4 * DAY })
+    info.mockResolvedValue({ version: 0, role: 'guest' })
+    expect((await getAuth(req(token)))?.userId).toBe('u1')
+    clearSessionCache()
+    info.mockResolvedValue({ version: 0, role: 'superadmin' })
+    expect(await getAuth(req(token))).toBeNull()
+  })
+
   it('el tope de la sesion es de 72 h', () => {
     expect(MAX_SESSION_SECONDS).toBe(72 * 3600)
+  })
+})
+
+describe('POST /api/auth/refresh', () => {
+  const now = () => Math.floor(Date.now() / 1000)
+  const call = (userId: string, tokenRole: 'guest' | 'admin', ageSeconds: number) =>
+    refresh(new Request('http://x/api/auth/refresh', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${generateToken(userId, tokenRole, { sessionStart: now() - ageSeconds + 60 })}` },
+    }))
+
+  it('un invitado con 10 dias de sesion renueva; con mas de 30 tiene que volver a entrar', async () => {
+    info.mockResolvedValue({ version: 0, role: 'guest' })
+    const ok = await call('g1', 'guest', 10 * DAY)
+    expect(ok.status).toBe(200)
+    expect(verifyToken((await ok.json()).token)?.role).toBe('guest')
+
+    const old = await refresh(new Request('http://x/api/auth/refresh', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${jwt.sign({ userId: 'g2', role: 'guest', v: 0, sa: now() - 31 * DAY }, 'secreto-de-prueba', { expiresIn: 3600 })}` },
+    }))
+    expect(old.status).toBe(401)
+  })
+
+  it('un organizador con mas de 72 h de sesion tiene que volver a entrar', async () => {
+    info.mockResolvedValue({ version: 0, role: 'admin' })
+    const old = await refresh(new Request('http://x/api/auth/refresh', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${jwt.sign({ userId: 'a1', role: 'admin', v: 0, sa: now() - 73 * 3600 }, 'secreto-de-prueba', { expiresIn: 3600 })}` },
+    }))
+    expect(old.status).toBe(401)
+    expect((await call('a2', 'admin', 10 * 3600)).status).toBe(200)
   })
 })
 
