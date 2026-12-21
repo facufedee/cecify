@@ -4,6 +4,7 @@ import { useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Heart, MessageCircle, MoreHorizontal } from 'lucide-react'
 import StoryRing from '@/components/wall/StoryRing'
+import { usePinchZoom } from '@/components/wall/usePinchZoom'
 import { formatShortAgo } from '@/lib/format'
 import type { WallPhoto } from '@/lib/db'
 
@@ -25,6 +26,8 @@ export default function PostCard({ photo, priority = false, onLike, onOpenCommen
   const [loaded, setLoaded] = useState(false)
   const [error, setError] = useState(false)
   const lastTap = useRef(0)
+  const photoBox = useRef<HTMLDivElement>(null)
+  usePinchZoom(photoBox)
 
   // Doble toque sobre la foto = me gusta (no lo quita si ya estaba)
   const onPhotoTap = () => {
@@ -62,7 +65,7 @@ export default function PostCard({ photo, priority = false, onLike, onOpenCommen
         </button>
       </header>
 
-      <div className="relative select-none overflow-hidden border-y border-ig-soft bg-ig-soft" onClick={onPhotoTap}>
+      <div ref={photoBox} className="relative select-none overflow-hidden border-y border-ig-soft bg-ig-soft" onClick={onPhotoTap}>
         {!loaded && !error && (
           <div className="flex aspect-[4/5] max-h-[36rem] w-full items-center justify-center bg-neutral-100">
             <span className="h-7 w-7 animate-pulse rounded-full bg-neutral-200" />
