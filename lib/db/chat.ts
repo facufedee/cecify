@@ -2,6 +2,7 @@
 import type { Reaction, ReplyPreview } from '@/lib/chat'
 import { callFn, iso } from '@/lib/db/core'
 import type { IcebreakerInfo } from '@/lib/icebreakers'
+import { toShared, type SharedPost, type SharedRow } from '@/lib/share'
 
 export type Conversation = {
   id: string
@@ -15,6 +16,7 @@ export type Conversation = {
     photo: string
     contact: { instagram?: string; whatsapp?: string }
     online: boolean
+    lastSeenAt: string | null // ultima vez que tuvo la app a la vista
   }
   // isRead: si es mio, que la otra persona ya lo leyo
   lastMessage: { content: string; imageUrl: string | null; fromMe: boolean; isRead: boolean; at: string } | null
@@ -38,6 +40,7 @@ type ConversationRow = {
   last_image: string | null
   last_is_read: boolean | null
   other_online: boolean
+  other_last_seen: string | Date | null
 }
 
 export const listConversations = async (userId: string): Promise<Conversation[]> => {
@@ -54,6 +57,7 @@ export const listConversations = async (userId: string): Promise<Conversation[]>
       photo: r.other_photo ?? '',
       contact: r.other_contact ?? {},
       online: r.other_online,
+      lastSeenAt: r.other_last_seen ? iso(r.other_last_seen) : null,
     },
     lastMessage:
       r.last_content !== null && r.last_at
@@ -85,6 +89,7 @@ export type ChatMessage = {
   createdAt: string
   isRead?: boolean
   replyTo: ReplyPreview | null // el mensaje al que responde
+  shared: SharedPost | null // publicacion compartida (null tambien si la borraron)
 }
 
 type ReplyRow = {
@@ -97,7 +102,7 @@ type ReplyRow = {
 const toReply = (r: ReplyRow): ReplyPreview | null =>
   r.reply_id ? { id: r.reply_id, fromUserId: r.reply_from!, content: r.reply_content ?? '', imageUrl: r.reply_image } : null
 
-type MessageRow = ReplyRow & {
+type MessageRow = ReplyRow & SharedRow & {
   msg_id: string
   msg_from: string
   msg_content: string
@@ -127,10 +132,11 @@ export const getMessages = async (
     createdAt: iso(r.msg_created_at),
     isRead: r.msg_is_read,
     replyTo: toReply(r),
+    shared: toShared(r),
   }))
 }
 
-type SentRow = ReplyRow & {
+type SentRow = ReplyRow & SharedRow & {
   msg_id: string
   msg_conversation_id: string
   msg_from: string
@@ -145,7 +151,7 @@ export const sendMessage = async (
   userId: string,
   conversationId: string,
   content: string,
-  opts: { imageUrl?: string; replyTo?: string } = {}
+  opts: { imageUrl?: string; replyTo?: string; sharedPhoto?: string } = {}
 ): Promise<(ChatMessage & { toUserId: string }) | null> => {
   const [r] = await callFn<SentRow>('send_message', {
     p_from: userId,
@@ -153,6 +159,7 @@ export const sendMessage = async (
     p_content: content,
     ...(opts.imageUrl ? { p_image: opts.imageUrl } : {}),
     ...(opts.replyTo ? { p_reply: opts.replyTo } : {}),
+    ...(opts.sharedPhoto ? { p_shared: opts.sharedPhoto } : {}),
   })
   if (!r) return null
   return {
@@ -164,6 +171,7 @@ export const sendMessage = async (
     imageUrl: r.msg_image,
     createdAt: iso(r.msg_created_at),
     replyTo: toReply(r),
+    shared: toShared(r),
   }
 }
 

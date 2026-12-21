@@ -43,5 +43,17 @@ export const formatShortAgo = (iso: string) => {
   return new Date(iso).toLocaleDateString('es-AR', { day: 'numeric', month: 'short' })
 }
 
+// Para el chat: "Últ. vez hace 5 min", "Últ. vez hoy 13:20", "Últ. vez ayer 22:10", "Últ. vez el 12 dic"
+export const formatLastSeen = (iso: string, now = new Date()) => {
+  const d = new Date(iso)
+  const minutes = Math.floor((now.getTime() - d.getTime()) / 60_000)
+  if (minutes < 60) return `Últ. vez hace ${Math.max(1, minutes)} min`
+  if (sameDay(d, now)) return `Últ. vez hoy ${formatClock(iso)}`
+  const yesterday = new Date(now)
+  yesterday.setDate(now.getDate() - 1)
+  if (sameDay(d, yesterday)) return `Últ. vez ayer ${formatClock(iso)}`
+  return `Últ. vez el ${d.toLocaleDateString('es-AR', { day: 'numeric', month: 'short' })}`
+}
+
 // Codigo de acceso legible: ABCD1234 -> ABCD-1234. null = oculto (cuenta con rol, solo la ve un superadmin)
 export const prettyCode = (code: string | null) => (code === null ? 'Oculto' : `${code.slice(0, 4)}-${code.slice(4)}`)

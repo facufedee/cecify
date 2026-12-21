@@ -1,5 +1,6 @@
 // Historias (24 h) y respuestas privadas
 import { callFn, iso } from '@/lib/db/core'
+import { toShared, type SharedPost, type SharedRow } from '@/lib/share'
 
 export type StoryAuthor = {
   authorId: string
@@ -18,6 +19,7 @@ export type Story = {
   expiresAt: string
   seenByMe: boolean
   viewsCount: number | null // solo lo ve el autor
+  shared: SharedPost | null // comparte una publicacion del muro
 }
 
 export type StoryViewerInfo = { id: string; name: string; photo: string; viewedAt: string }
@@ -42,7 +44,7 @@ export const listStoryRings = async (userId: string): Promise<StoryAuthor[]> => 
 }
 
 export const listStories = async (userId: string, authorId: string): Promise<Story[]> => {
-  const rows = await callFn<{
+  const rows = await callFn<SharedRow & {
     story_id: string
     photo_url: string
     caption: string | null
@@ -59,6 +61,7 @@ export const listStories = async (userId: string, authorId: string): Promise<Sto
     expiresAt: iso(r.expires_at),
     seenByMe: r.seen_by_me,
     viewsCount: r.views_count,
+    shared: toShared(r),
   }))
 }
 
@@ -70,6 +73,10 @@ export const createStory = async (userId: string, url: string, caption: string) 
   })
   return (await listStories(userId, userId)).find((s) => s.id === r.new_story_id)!
 }
+
+// false = la publicacion no existe o no la puede ver
+export const sharePhotoToStory = async (userId: string, photoId: string, caption: string) =>
+  (await callFn('share_photo_to_story', { p_user: userId, p_photo: photoId, p_caption: caption })).length > 0
 
 // true si existia y era del usuario
 export const deleteStory = async (userId: string, storyId: string) => {

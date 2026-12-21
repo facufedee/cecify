@@ -14,6 +14,7 @@ import { useLongPress } from '@/components/chat/useLongPress'
 import PhotoEditor from '@/components/photo/PhotoEditor'
 import ActionSheet from '@/components/wall/ActionSheet'
 import PhotoZoom from '@/components/wall/PhotoZoom'
+import SharedPostCard from '@/components/wall/SharedPostCard'
 import StoryRing from '@/components/wall/StoryRing'
 import { useSafety } from '@/components/safety/useSafety'
 import { REALTIME_EVENTS, useRealtime } from '@/components/app/RealtimeProvider'
@@ -34,7 +35,8 @@ import {
   type ReplyPreview,
 } from '@/lib/chat'
 import { POST_ASPECTS, uploadPhoto } from '@/lib/client-photo'
-import { formatClock, formatDayLabel } from '@/lib/format'
+import { formatClock, formatDayLabel, formatLastSeen } from '@/lib/format'
+import { SHARED_TEXT } from '@/lib/share'
 import { getSocket } from '@/lib/socket'
 import type { ChatMessage, Conversation } from '@/lib/db'
 
@@ -61,6 +63,7 @@ const tempMessage = (
   content,
   imageUrl,
   replyTo,
+  shared: null,
   createdAt: new Date().toISOString(),
   pending: true,
 })
@@ -209,6 +212,11 @@ export default function ChatPage() {
       setLoadingOlder(false)
     }
   }, [id, messages, hasMore, loadingOlder])
+
+  const keepAtBottom = () => {
+    const el = scrollRef.current
+    if (el && stickToBottom.current) el.scrollTop = el.scrollHeight
+  }
 
   const onScroll = () => {
     const el = scrollRef.current
@@ -490,9 +498,14 @@ export default function ChatPage() {
             </h1>
             <CoupleBadge id={conv.other.userId} />
           </div>
-          <p className="h-4 text-xs text-brand" aria-live="polite">
-            {typing ? 'escribiendo…' : conv.other.online ? 'En línea' : ''}
-          </p>
+          <div className="h-4 truncate text-xs">
+            <span className="text-brand" aria-live="polite">
+              {typing ? 'escribiendo…' : conv.other.online ? 'En línea' : ''}
+            </span>
+            {!typing && !conv.other.online && conv.other.lastSeenAt && (
+              <span className="text-neutral-500">{formatLastSeen(conv.other.lastSeenAt)}</span>
+            )}
+          </div>
         </div>
         {hasContact && (
           <button
@@ -621,15 +634,25 @@ export default function ChatPage() {
                             src={m.imageUrl}
                             alt=""
                             // Recien al cargar se sabe cuanto mide: si se estaba al final, se sigue al final
-                            onLoad={() => {
-                              const el = scrollRef.current
-                              if (el && stickToBottom.current) el.scrollTop = el.scrollHeight
-                            }}
+                            onLoad={keepAtBottom}
                             className="max-h-72 min-h-24 w-full min-w-32 object-cover"
                           />
                         </button>
                       )}
-                      {m.content && <p className="whitespace-pre-wrap break-words">{m.content}</p>}
+                      {m.shared ? (
+                        <button
+                          type="button"
+                          onClick={() => router.push(`/photos/p/${m.shared!.photoId}`)}
+                          aria-label={`Ver la publicación de ${m.shared.authorName}`}
+                          className="-mx-2 -mt-0.5 mb-1 block w-56 max-w-[calc(100%+1rem)] overflow-hidden rounded-xl"
+                        >
+                          <SharedPostCard post={m.shared} imageClass="max-h-72 min-h-24" onLoad={keepAtBottom} />
+                        </button>
+                      ) : m.content === SHARED_TEXT ? (
+                        <p className="italic">Esta publicación ya no está disponible</p>
+                      ) : (
+                        m.content && <p className="whitespace-pre-wrap break-words">{m.content}</p>
+                      )}
                       <p className={`mt-0.5 flex items-center justify-end gap-1 text-[10px] ${mine ? 'text-white' : 'text-neutral-600'}`}>
                         {m.pending ? 'enviando…' : formatClock(m.createdAt)}
                         {mine && !m.pending && <ReadTicks read={isSeen(m, readUpTo)} />}

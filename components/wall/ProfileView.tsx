@@ -274,6 +274,7 @@ export default function ProfileView({ userId }: { userId?: string }) {
               photo={viewed}
               onLike={actions.like}
               onOpenComments={actions.openComments}
+              onShare={actions.share}
               onOpenMenu={actions.openMenu}
               onOpenAuthor={() => setViewing(null)}
             />

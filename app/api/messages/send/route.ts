@@ -1,10 +1,7 @@
 import { after } from 'next/server'
 import { getAuth, unauthorized } from '@/lib/api-auth'
-import { messagePreview } from '@/lib/chat'
 import { getUserContext, sendMessage } from '@/lib/db'
-import { maybeDemoReply } from '@/lib/dev-demo'
-import { emitTo } from '@/lib/realtime'
-import { sendPush } from '@/lib/push-server'
+import { notifyMessages } from '@/lib/message-notify'
 import { rateLimit } from '@/lib/rate-limit'
 import { isOwnPhotoUrl } from '@/lib/storage'
 import { isUuid, UUID_RE } from '@/lib/validators'
@@ -53,21 +50,7 @@ export async function POST(req: Request) {
     // Despues de responder: aviso en tiempo real al destinatario (y respuesta demo en desarrollo)
     after(async () => {
       const me = (await getUserContext(auth.userId))?.profile
-      const fromName = me?.name ?? 'Alguien'
-      const preview = messagePreview(message)
-      await emitTo(message.toUserId, 'message:new', {
-        message,
-        fromName,
-        preview: preview.slice(0, 80),
-      })
-      // Para quien no tiene la app abierta (el service worker no lo muestra si la esta mirando)
-      await sendPush(message.toUserId, {
-        title: fromName,
-        body: preview,
-        url: `/matches/${conversationId}`,
-        tag: `chat-${conversationId}`,
-      })
-      await maybeDemoReply(message, fromName)
+      await notifyMessages([message], me?.name ?? 'Alguien')
     })
 
     return Response.json({ message })

@@ -3,7 +3,7 @@
 import { useRef, useState } from 'react'
 import Link from 'next/link'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Heart, MessageCircle, MoreHorizontal } from 'lucide-react'
+import { Heart, MessageCircle, MoreHorizontal, Send } from 'lucide-react'
 import StoryRing from '@/components/wall/StoryRing'
 import { usePinchZoom } from '@/components/wall/usePinchZoom'
 import CoupleBadge from '@/components/wedding/CoupleBadge'
@@ -16,6 +16,7 @@ type Props = {
   hidePrompt?: boolean // dentro de la pagina de la consigna no hace falta repetirla
   onLike: (photo: WallPhoto) => void
   onOpenComments: (photo: WallPhoto) => void
+  onShare: (photo: WallPhoto) => void
   onOpenMenu: (photo: WallPhoto) => void
   onOpenAuthor: (authorId: string) => void
 }
@@ -23,7 +24,7 @@ type Props = {
 const DOUBLE_TAP_MS = 300
 const CAPTION_CLAMP = 90
 
-export default function PostCard({ photo, priority = false, hidePrompt = false, onLike, onOpenComments, onOpenMenu, onOpenAuthor }: Props) {
+export default function PostCard({ photo, priority = false, hidePrompt = false, onLike, onOpenComments, onShare, onOpenMenu, onOpenAuthor }: Props) {
   const [burst, setBurst] = useState(0)
   const [expanded, setExpanded] = useState(false)
   const [loaded, setLoaded] = useState(false)
@@ -140,6 +141,9 @@ export default function PostCard({ photo, priority = false, hidePrompt = false, 
         </motion.button>
         <button type="button" onClick={() => onOpenComments(photo)} aria-label="Comentar" className="tap relative">
           <MessageCircle size={26} />
+        </button>
+        <button type="button" onClick={() => onShare(photo)} aria-label="Compartir" className="tap relative">
+          <Send size={24} />
         </button>
       </div>
 

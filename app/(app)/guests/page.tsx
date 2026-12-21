@@ -3,17 +3,21 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { Loader2, MessageCircle, Search } from 'lucide-react'
+import { useMe } from '@/components/app/MeProvider'
+import { useRealtime } from '@/components/app/RealtimeProvider'
 import OnlineDot from '@/components/chat/OnlineDot'
 import { useStartChat } from '@/components/guests/useStartChat'
 import CoupleBadge from '@/components/wedding/CoupleBadge'
 import { authFetch } from '@/lib/client-auth'
-import { filterGuests, filterLabels, SIDE_FILTERS, type GuestCard, type SideFilter } from '@/lib/guest-directory'
+import { filterGuests, filterLabels, keepNew, SIDE_FILTERS, type GuestCard, type SideFilter } from '@/lib/guest-directory'
 import { coupleFirst } from '@/lib/couple'
 import { useWedding } from '@/lib/wedding-client'
 
 export default function GuestsPage() {
   const wedding = useWedding()
   const { startChat, starting, error } = useStartChat()
+  const { refreshUnread } = useRealtime()
+  const { me } = useMe()
   const [guests, setGuests] = useState<GuestCard[] | null>(null)
   const [filter, setFilter] = useState<SideFilter>('all')
   const [query, setQuery] = useState('')
@@ -24,12 +28,18 @@ export default function GuestsPage() {
       const res = await authFetch('/api/guests')
       if (!res.ok) throw new Error()
       const data = (await res.json()) as { guests: GuestCard[] }
-      setGuests(data.guests)
+      setGuests((prev) => keepNew(prev, data.guests))
       setFailed(false)
+      // Ya los vio: se apaga el numerito del menu
+      if (data.guests.some((g) => g.isNew)) {
+        await authFetch('/api/guests/seen', { method: 'POST' })
+          .then(refreshUnread)
+          .catch(() => {})
+      }
     } catch {
       setFailed(true)
     }
-  }, [])
+  }, [refreshUnread])
 
   useEffect(() => {
     const refresh = () => void load()
@@ -48,6 +58,8 @@ export default function GuestsPage() {
     [guests, filter, query, wedding]
   )
 
+  const total = (guests?.length ?? 0) + (me?.profile ? 1 : 0) // contandome
+
   if (guests === null) {
     return (
       <div className="flex h-full items-center justify-center">
@@ -65,7 +77,14 @@ export default function GuestsPage() {
   return (
     <div className="flex h-full flex-col">
       <header className="space-y-3 px-4 pb-3 pt-5">
-        <h1 className="px-1 text-2xl font-semibold">Invitados</h1>
+        <div className="px-1">
+          <h1 className="text-2xl font-semibold">Invitados</h1>
+          {guests.length > 0 && (
+            <p className="mt-1 text-sm text-neutral-600">
+              <span className="font-semibold text-brand-dark">¡Ya somos {total} invitados!</span> Animate, así se arman esas parejas de baile 😉
+            </p>
+          )}
+        </div>
         <label className="flex items-center gap-2 rounded-full bg-cream px-4 ring-1 ring-transparent focus-within:bg-white focus-within:ring-brand">
           <Search size={18} className="shrink-0 text-neutral-500" aria-hidden />
           <input
@@ -118,6 +137,9 @@ export default function GuestsPage() {
                   <span className="relative block">
                     <GuestPhoto src={g.photo} name={g.name} />
                     {g.online && <OnlineDot size={18} />}
+                    {g.isNew && (
+                      <span className="absolute left-1.5 top-1.5 rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-bold text-white">Nuevo</span>
+                    )}
                   </span>
                   <span className="truncate text-center text-sm font-medium">{g.name}</span>
                   <CoupleBadge id={g.userId} className="self-center" />

@@ -20,6 +20,7 @@ type Realtime = {
   connected: boolean // el servidor confirmo (evento 'ready'); si es false, las pantallas hacen polling
   unread: number
   newNotifications: number
+  newGuests: number // entraron desde la ultima vez que miro la lista
   refreshUnread: () => void
 }
 
@@ -27,6 +28,7 @@ const RealtimeContext = createContext<Realtime>({
   connected: false,
   unread: 0,
   newNotifications: 0,
+  newGuests: 0,
   refreshUnread: () => {},
 })
 
@@ -42,6 +44,7 @@ export default function RealtimeProvider({ children }: { children: React.ReactNo
   const [connected, setConnected] = useState(false)
   const [unread, setUnread] = useState(0)
   const [newNotifications, setNewNotifications] = useState(0)
+  const [newGuests, setNewGuests] = useState(0)
   const [toast, setToast] = useState<Toast | null>(null)
 
   const refreshUnread = useCallback(async () => {
@@ -53,6 +56,7 @@ export default function RealtimeProvider({ children }: { children: React.ReactNo
       const data = await res.json()
       setUnread(data.unread)
       setNewNotifications(data.notifications ?? 0)
+      setNewGuests(data.guests ?? 0)
     } catch {}
   }, [])
 
@@ -156,7 +160,7 @@ export default function RealtimeProvider({ children }: { children: React.ReactNo
   }, [connected, refreshUnread])
 
   return (
-    <RealtimeContext.Provider value={{ connected, unread, newNotifications, refreshUnread }}>
+    <RealtimeContext.Provider value={{ connected, unread, newNotifications, newGuests, refreshUnread }}>
       {children}
 
       {/* Region "viva": siempre esta en la pagina, asi el lector de pantalla anuncia el aviso cuando aparece */}

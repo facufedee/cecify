@@ -20,7 +20,7 @@ const FULL_SCREEN = ['/photos/new', '/stories/new', '/profile/edit', '/profile/b
 
 export default function BottomNav() {
   const pathname = usePathname()
-  const { unread, newNotifications } = useRealtime()
+  const { unread, newNotifications, newGuests } = useRealtime()
   const { me } = useMe()
 
   // El chat y los compositores de fotos e historias ocupan toda la pantalla
@@ -34,7 +34,14 @@ export default function BottomNav() {
     <nav aria-label="Principal" className="flex border-t border-neutral-100 bg-white px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2">
       {items.map(({ href, label, Icon }) => {
         const active = pathname === href || (href === '/photos' && pathname.startsWith('/photos/'))
-        const badge = href === '/matches' ? unread : href === '/photos' ? newNotifications : 0
+        const [badge, meaning] =
+          href === '/matches'
+            ? [unread, 'mensajes sin leer']
+            : href === '/photos'
+              ? [newNotifications, 'notificaciones nuevas']
+              : href === '/guests'
+                ? [newGuests, 'invitados nuevos']
+                : [0, '']
         return (
           <Link
             key={href}
@@ -48,7 +55,7 @@ export default function BottomNav() {
               <Icon size={22} strokeWidth={active ? 2.5 : 2} />
               {badge > 0 && (
                 <span
-                  aria-label={href === '/photos' ? `${badge} notificaciones nuevas` : `${badge} mensajes sin leer`}
+                  aria-label={`${badge} ${meaning}`}
                   className="absolute -right-2.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white"
                 >
                   {badge > 9 ? '9+' : badge}

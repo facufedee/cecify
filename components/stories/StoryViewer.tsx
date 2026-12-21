@@ -1,11 +1,13 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Eye, Loader2, MoreHorizontal, Send, X } from 'lucide-react'
 import { useDialog } from '@/components/a11y/useDialog'
 import StoryImage from '@/components/stories/StoryImage'
 import ActionSheet from '@/components/wall/ActionSheet'
+import SharedPostCard from '@/components/wall/SharedPostCard'
 import StoryRing from '@/components/wall/StoryRing'
 import { useSafety } from '@/components/safety/useSafety'
 import CoupleBadge from '@/components/wedding/CoupleBadge'
@@ -30,6 +32,7 @@ export default function StoryViewer({
   myId: string | null
   onClose: () => void
 }) {
+  const router = useRouter()
   const [ai, setAi] = useState(0)
   const [si, setSi] = useState(0)
   const [byAuthor, setByAuthor] = useState<Record<string, Story[]>>({})
@@ -232,7 +235,7 @@ export default function StoryViewer({
       transition={{ duration: 0.15 }}
     >
       {story && (
-        <StoryImage key={story.id} src={story.photoUrl} alt={story.caption ?? `Historia de ${author.name}`} />
+        <StoryImage key={story.id} src={story.photoUrl} alt={story.caption ?? `Historia de ${author.name}`} backdrop={Boolean(story.shared)} />
       )}
 
       {!story && !error && (
@@ -320,7 +323,23 @@ export default function StoryViewer({
         </div>
       </div>
 
-      {story?.caption && (
+      {story?.shared && (
+        <div className="pointer-events-none absolute inset-x-10 top-[43%] -translate-y-1/2 overflow-hidden rounded-2xl bg-white text-ig-text shadow-2xl">
+          <SharedPostCard post={story.shared} imageClass="max-h-[36vh]" />
+          {story.caption && <p className="break-words px-3 pt-2.5 text-base font-semibold leading-snug">{story.caption}</p>}
+          <button
+            type="button"
+            onPointerDown={stop}
+            onPointerUp={stop}
+            onClick={() => router.push(`/photos/p/${story.shared!.photoId}`)}
+            className="pointer-events-auto block w-full px-3 py-3 text-left text-sm font-semibold text-ig-link"
+          >
+            Ver publicación
+          </button>
+        </div>
+      )}
+
+      {story?.caption && !story.shared && (
         <p className={`pointer-events-none absolute inset-x-6 text-center ${isMine ? 'bottom-20' : 'bottom-52'}`}>
           <span className="inline-block max-w-full rounded-lg bg-black/50 px-3.5 py-2 text-lg font-semibold leading-snug">
             {story.caption}
