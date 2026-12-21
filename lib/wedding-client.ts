@@ -37,6 +37,21 @@ export const forgetWeddingCode = () => {
 // Link para compartir con los invitados: guarda el codigo y lleva a /login
 export const shareLink = (origin: string, code: string) => `${origin.replace(/\/+$/, '')}/c/${code}`
 
+// Mensaje sugerido para mandar por WhatsApp (los organizadores lo pueden editar antes de mandarlo)
+export const inviteMessage = (names: CoupleNames | null, url: string) => {
+  const couple = names ? `del casamiento de ${names.partnerA.trim()} y ${names.partnerB.trim()}` : 'del casamiento'
+  return [
+    `¡Hola! 💍 Te invitamos a Lovify APP, la app ${couple}.`,
+    'Vas a poder ver y subir fotos de la fiesta y conocer gente.',
+    '',
+    'Entrá desde este link, buscá tu nombre y listo 👇',
+    url,
+  ].join('\n')
+}
+
+// Abre WhatsApp (app o web) con el texto listo; la persona elige a quién o a qué grupo mandarlo
+export const whatsappLink = (text: string) => `https://wa.me/?text=${encodeURIComponent(text)}`
+
 // Lo que devuelve GET /api/wedding. Los organizadores ademas reciben el codigo y el horario de registro.
 export type WeddingInfo = CoupleNames & { code?: string; opensAt?: string | null; closesAt?: string | null }
 

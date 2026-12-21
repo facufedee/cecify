@@ -1,6 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { coupleTitle, coupleInitials, sideLabels } from '@/lib/profile-schema'
-import { forgetWeddingCode, readWeddingCode, rememberWeddingCode, shareLink, WEDDING_CODE_KEY } from '@/lib/wedding-client'
+import {
+  forgetWeddingCode,
+  inviteMessage,
+  readWeddingCode,
+  rememberWeddingCode,
+  shareLink,
+  WEDDING_CODE_KEY,
+  whatsappLink,
+} from '@/lib/wedding-client'
 
 describe('etiquetas de lado con los nombres del casamiento', () => {
   it('partnerA es el lado bride y partnerB el groom; "los dos" no cambia', () => {
@@ -88,5 +96,30 @@ describe('codigo guardado en el celular', () => {
     expect(readWeddingCode()).toBeNull()
     expect(rememberWeddingCode('AB3K7M')).toBe('AB3K7M')
     expect(() => forgetWeddingCode()).not.toThrow()
+  })
+})
+
+describe('invitacion para mandar por WhatsApp', () => {
+  const url = 'https://cecify.vercel.app/c/ABC234'
+
+  it('nombra a la pareja y termina con el link', () => {
+    const msg = inviteMessage({ partnerA: ' Cecilia ', partnerB: 'Lucas' }, url)
+    expect(msg).toContain('Cecilia y Lucas')
+    expect(msg.trim().endsWith(url)).toBe(true)
+  })
+
+  it('sin nombres igual arma un mensaje con el link', () => {
+    const msg = inviteMessage(null, url)
+    expect(msg).toContain('del casamiento')
+    expect(msg).not.toContain('null')
+    expect(msg.trim().endsWith(url)).toBe(true)
+  })
+
+  it('el link de WhatsApp lleva el texto codificado (saltos de linea, emojis y &)', () => {
+    const text = 'Hola 💍\nEntrá: https://x.app/c/AB&C'
+    const link = whatsappLink(text)
+    expect(link.startsWith('https://wa.me/?text=')).toBe(true)
+    expect(decodeURIComponent(link.slice('https://wa.me/?text='.length))).toBe(text)
+    expect(link).not.toMatch(/[\s&](?!$)/)
   })
 })
