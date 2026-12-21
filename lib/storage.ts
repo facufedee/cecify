@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { supabaseServer, supabaseUrl } from '@/lib/supabase'
 
@@ -15,6 +15,16 @@ const publicPrefix = (userId: string) =>
 
 export const isOwnPhotoUrl = (url: string, userId: string) =>
   url.startsWith(publicPrefix(userId)) && !url.includes('..')
+
+// Baja una foto de nuestro storage (de cualquier usuario). Lanza si la URL no es nuestra: nunca pide otra direccion.
+export const loadPhoto = async (url: string): Promise<Buffer> => {
+  const ours = useLocal ? '/uploads/' : `${supabaseUrl()}/storage/v1/object/public/${BUCKET}/`
+  if (!url.startsWith(ours) || url.includes('..')) throw new Error('La foto no es de nuestro storage')
+  if (useLocal) return readFile(path.join(process.cwd(), 'public', url))
+  const res = await fetch(url, { signal: AbortSignal.timeout(15_000) })
+  if (!res.ok) throw new Error(`No se pudo bajar la foto (${res.status})`)
+  return Buffer.from(await res.arrayBuffer())
+}
 
 // Guarda un JPEG ya procesado y devuelve su URL publica
 export const savePhoto = async (userId: string, jpeg: Buffer) => {

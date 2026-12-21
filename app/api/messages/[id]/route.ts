@@ -1,5 +1,6 @@
 import { getAuth, unauthorized } from '@/lib/api-auth'
-import { getMessages, getReadState, listConversations } from '@/lib/db'
+import { getIcebreakerInfo, getMessages, getReadState, listConversations, listReactions } from '@/lib/db'
+import { icebreakers } from '@/lib/icebreakers'
 import { UUID_RE } from '@/lib/validators'
 
 const PAGE_SIZE = 50
@@ -27,12 +28,23 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     const conversation = (await listConversations(auth.userId)).find((c) => c.id === id)
     if (!conversation) return Response.json({ error: 'Conversación no encontrada' }, { status: 404 })
 
-    const [messages, readUpTo] = await Promise.all([
+    const [messages, readUpTo, reactions] = await Promise.all([
       getMessages(auth.userId, id, { after, before, limit: PAGE_SIZE }),
       getReadState(auth.userId, id),
+      listReactions(auth.userId, id),
     ])
-    // readUpTo: hasta cuando leyo la otra persona lo que enviaste (para el "Visto")
-    return Response.json({ conversation, messages, readUpTo, pageSize: PAGE_SIZE })
+    // Chat vacio: con que romper el hielo
+    const info = !after && !before && messages.length === 0 ? await getIcebreakerInfo(auth.userId, id) : null
+    // readUpTo: hasta cuando leyo la otra persona lo que enviaste (para el "Leído"). reactions: todas las del chat,
+    // porque una reaccion puede caer en un mensaje que ya se tenia.
+    return Response.json({
+      conversation,
+      messages,
+      readUpTo,
+      reactions,
+      icebreakers: info ? icebreakers(info, id) : [],
+      pageSize: PAGE_SIZE,
+    })
   } catch (error) {
     console.error('messages/get error:', error)
     return Response.json({ error: 'Error del servidor' }, { status: 500 })

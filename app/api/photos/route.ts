@@ -1,12 +1,14 @@
 import { getAuth, unauthorized } from '@/lib/api-auth'
-import { createPhoto, getAuthor, isBlockedBetween, listPhotos } from '@/lib/db'
+import { createPhoto, getAuthor, isBlockedBetween, listPhotos, listShuffledPhotos } from '@/lib/db'
 import { rateLimit } from '@/lib/rate-limit'
 import { isOwnPhotoUrl } from '@/lib/storage'
-import { UUID_RE } from '@/lib/validators'
+import { isUuid, UUID_RE } from '@/lib/validators'
 
 const CAPTION_MAX = 300
 
-// Feed (mas nuevas primero). ?before=<iso> pagina; ?author=<userId> arma la grilla de un invitado.
+// Feed (mas nuevas primero). ?before=<iso> pagina; ?author=<userId> arma la grilla de un invitado;
+// ?prompt=<id> trae las que responden a una consigna.
+// ?seed=<texto> lo mezcla: la misma semilla mantiene el orden, y se pagina con ?after=<next de la respuesta>.
 export async function GET(req: Request) {
   const auth = await getAuth(req)
   if (!auth) return unauthorized()
@@ -18,13 +20,25 @@ export async function GET(req: Request) {
   if (authorRaw && !UUID_RE.test(authorRaw)) {
     return Response.json({ error: 'Autor inválido' }, { status: 400 })
   }
+  const prompt = params.get('prompt')
+  if (prompt !== null && !UUID_RE.test(prompt)) return Response.json({ error: 'Consigna inválida' }, { status: 400 })
   const limit = Math.min(Math.max(Number(params.get('limit')) || 12, 1), 60)
 
+  const seed = params.get('seed')
+  const after = params.get('after')
+  if (seed !== null && !/^[\w-]{1,40}$/.test(seed)) return Response.json({ error: 'Semilla inválida' }, { status: 400 })
+  if (after !== null && !/^[01][0-9a-f]{32}$/.test(after)) return Response.json({ error: 'Página inválida' }, { status: 400 })
+
   try {
+    if (seed) {
+      // now: para que el muro sepa despues que fotos son nuevas, sin depender del reloj del celular
+      const now = new Date().toISOString()
+      return Response.json({ ...(await listShuffledPhotos(auth.userId, seed, { after: after ?? undefined, limit })), now })
+    }
     if (authorRaw && (await isBlockedBetween(auth.userId, authorRaw))) {
       return Response.json({ error: 'Invitado no encontrado' }, { status: 404 })
     }
-    const photos = await listPhotos(auth.userId, { before, author: authorRaw ?? undefined, limit })
+    const photos = await listPhotos(auth.userId, { before, author: authorRaw ?? undefined, prompt: prompt ?? undefined, limit })
     const author = authorRaw ? await getAuthor(authorRaw, auth.userId) : undefined
     if (authorRaw && !author) return Response.json({ error: 'Invitado no encontrado' }, { status: 404 })
     return Response.json({ photos, author })
@@ -54,17 +68,18 @@ export async function POST(req: Request) {
     return Response.json({ error: 'Body inválido' }, { status: 400 })
   }
 
-  const { photoUrl, caption } = (body ?? {}) as { photoUrl?: unknown; caption?: unknown }
+  const { photoUrl, caption, promptId } = (body ?? {}) as Record<string, unknown>
   if (typeof photoUrl !== 'string' || !isOwnPhotoUrl(photoUrl, auth.userId)) {
     return Response.json({ error: 'Foto inválida' }, { status: 400 })
   }
+  if (promptId !== undefined && !isUuid(promptId)) return Response.json({ error: 'Consigna inválida' }, { status: 400 })
   const text = typeof caption === 'string' ? caption.trim() : ''
   if (text.length > CAPTION_MAX) {
     return Response.json({ error: `El epígrafe admite hasta ${CAPTION_MAX} caracteres` }, { status: 400 })
   }
 
   try {
-    const photo = await createPhoto(auth.userId, photoUrl, text)
+    const photo = await createPhoto(auth.userId, photoUrl, text, promptId)
     return Response.json({ photo })
   } catch (error) {
     console.error('photos/create error:', error)

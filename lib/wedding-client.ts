@@ -4,6 +4,7 @@
 // (se piden una sola vez por sesion y se comparten entre todas las pantallas).
 import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { getToken } from '@/lib/client-auth'
+import type { CoupleMember } from '@/lib/couple'
 import { sideLabels, type CoupleNames } from '@/lib/profile-schema'
 import { parseWeddingCode } from '@/lib/wedding-code'
 
@@ -53,7 +54,8 @@ export const inviteMessage = (names: CoupleNames | null, url: string) => {
 export const whatsappLink = (text: string) => `https://wa.me/?text=${encodeURIComponent(text)}`
 
 // Lo que devuelve GET /api/wedding. Los organizadores ademas reciben el codigo y el horario de registro.
-export type WeddingInfo = CoupleNames & { code?: string; opensAt?: string | null; closesAt?: string | null }
+// `couple`: que invitados son los novios (vacio hasta que se elijan en el panel).
+export type WeddingInfo = CoupleNames & { couple?: CoupleMember[]; code?: string; opensAt?: string | null; closesAt?: string | null }
 
 // Cache por token: una sesion nueva (otra cuenta) vuelve a pedirlo; mientras tanto se muestra lo anterior
 type Entry = { token: string; data: WeddingInfo | null; loading: boolean }
@@ -82,11 +84,13 @@ const ensureWedding = () => {
 }
 
 // Despues de editar los nombres en el panel: todas las pantallas los ven sin volver a pedirlos
-export const setWeddingNames = (names: CoupleNames) => {
+const patchWedding = (changes: Partial<WeddingInfo>) => {
   if (!entry?.data) return
-  entry = { ...entry, data: { ...entry.data, ...names } }
+  entry = { ...entry, data: { ...entry.data, ...changes } }
   emit()
 }
+export const setWeddingNames = (names: CoupleNames) => patchWedding(names)
+export const setWeddingCouple = (couple: CoupleMember[]) => patchWedding({ couple })
 
 const subscribe = (l: () => void) => {
   listeners.add(l)

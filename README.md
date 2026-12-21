@@ -73,7 +73,7 @@ Ver `.env.example`. Las importantes:
 | `SOCKET_SECRET` | clave compartida app ↔ servidor de sockets (también en `cecify-socket`) |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `TURNSTILE_SECRET_KEY` | captcha "no soy un robot" (Cloudflare Turnstile) en la entrada con el QR de la fiesta y en el login de organizadores. Sin ellas no se pide (desarrollo); con ellas, si la verificación falla no se deja entrar. Para probar: `1x00000000000000000000AA` / `1x0000000000000000000000000000000AA` (claves de prueba de Cloudflare, siempre aprueban) |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | notificaciones push (`npx web-push generate-vapid-keys`; el subject es un `mailto:` o `https://` real). Sin ellas quedan apagadas |
-| `CRON_SECRET` | protege el ping diario (`/api/cron/keepalive`, programado en `vercel.json`) que evita que el plan gratis de Supabase pause el proyecto tras unos 7 días sin uso. Cualquier texto largo y al azar (`openssl rand -hex 32`); Vercel lo manda solo al llamar al cron. Sin esta variable, en producción el ping se rechaza |
+| `CRON_SECRET` | protege las tareas diarias de `vercel.json`: el bot de la fiesta (`/api/cron/bot`) y el ping (`/api/cron/keepalive`) que evita que el plan gratis de Supabase pause el proyecto tras unos 7 días sin uso. Cualquier texto largo y al azar (`openssl rand -hex 32`); Vercel lo manda solo al llamar al cron. Sin esta variable, en producción las dos se rechazan |
 | `WEDDING_CODE` | código del casamiento (6 letras y números, por ejemplo `ABC234`). La app es de un solo casamiento: con esta variable el login no pide el código y los invitados buscan su nombre directo. Sin ella (o mal escrita), el login pide el código como antes |
 | `GUEST_SHARED_PIN` | **solo para la prueba de concepto**. Con un PIN de 4 números (por ejemplo `1234`), los invitados entran solo eligiendo su nombre, sin PIN: por detrás todos usan ese. Cualquiera con el link puede entrar como cualquier invitado. La primera entrada de cada nombre necesita el registro abierto en el panel. Un nombre que ya tenía su propio PIN no entra hasta que los novios se lo reinicien. Sacala para volver a los PIN propios |
 
@@ -104,8 +104,20 @@ Decisiones de diseño que conviene conocer:
 - **Notificaciones push:** `lib/push.ts` (lógica, con dependencias inyectadas y probada) y `lib/push-server.ts` (web-push + base).
   El service worker (`public/sw.js`) muestra el aviso salvo que la app esté a la vista y solo abre rutas internas. En desarrollo se
   registra únicamente si activás las notificaciones (y no cachea nada en localhost).
-- **Chat:** se paginan los mensajes hacia atrás (`?before=`) y el "Visto" sale de `chat_read_state` (hasta cuándo leyó la otra
+- **Chat:** se paginan los mensajes hacia atrás (`?before=`) y el "Leído" sale de `chat_read_state` (hasta cuándo leyó la otra
   persona lo que enviaste). Avisa en vivo con el evento `messages:read`, que tiene que estar en la lista permitida de `cecify-socket`.
+  Un mensaje puede llevar una foto (`messages.image_url`), subida con `/api/profiles/photo`,
+  responder a otro (`messages.reply_to`) y tener una reacción por persona (`message_reactions`; viaja en vivo dentro de `messages:read`).
+  En un chat vacío, `lib/icebreakers.ts` arma tres frases según el lado, los intereses en común (solo con match) y la fecha.
+- **En línea:** con la app a la vista, la consulta de no leídos (`/api/messages/unread?active=1`) actualiza `users.last_seen_at`; se
+  muestra el círculo verde si fue hace menos de 100 segundos (`seen_recently`). No depende del servidor de sockets.
+- **Muro al azar:** `/api/photos?seed=` mezcla las fotos (`list_photos_shuffled`); cada visita usa otra semilla.
+- **Insignia de los novios:** en *Casamiento* se elige qué invitados son los novios (`weddings.partner_a_user` y `partner_b_user`);
+  `/api/wedding` lo devuelve y `components/wedding/CoupleBadge.tsx` dibuja «Novia» o «Novio» junto al nombre según el id.
+- **Consignas de fotos:** `photo_prompts` y `photos.prompt_id`. Las abre una publicación del bot, por turno o desde *Casamiento*; la más
+  nueva se ofrece arriba del muro durante 14 días y sus fotos se ven juntas en `/photos/c/[id]`.
+- **Bot de la fiesta:** `lib/bot.ts` decide qué y cuándo publica (cada 2 o 3 días), `lib/bot-image.tsx` dibuja la imagen y
+  `lib/bot-publish.ts` la sube. Se prende en *Casamiento*, en el panel, donde se cargan fecha, lugar y fotos de los novios.
 - **Sesiones revocables:** el JWT lleva una versión de sesión (`users.session_version`) y `getAuth` la compara con la base en
   cada pedido (caché de 10 s). Los invitados quedan logueados hasta 30 días; los organizadores, 12 h renovables hasta
   72 h. Se renueva solo con `/api/auth/refresh` y se cierra en todos los dispositivos con

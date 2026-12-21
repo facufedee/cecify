@@ -1,5 +1,11 @@
 const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString()
 
+// <input type="datetime-local"> trabaja en hora local sin zona: "2026-11-14T18:00"
+export const toLocalInput = (d: Date) => {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
 // Hora si es de hoy; "Ayer"; si no, dd/mm
 export const formatListTime = (iso: string) => {
   const d = new Date(iso)

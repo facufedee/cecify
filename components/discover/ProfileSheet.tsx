@@ -3,6 +3,7 @@
 import { useDialog } from '@/components/a11y/useDialog'
 import { motion } from 'framer-motion'
 import { X } from 'lucide-react'
+import CoupleBadge from '@/components/wedding/CoupleBadge'
 import { LOOKING_FOR_LABELS, type DiscoverProfile } from '@/lib/profile-schema'
 import { useSideLabels } from '@/lib/wedding-client'
 
@@ -69,7 +70,7 @@ export default function ProfileSheet({
 
         <div className="px-6 pt-5">
           <h2 className="text-2xl font-semibold">
-            {profile.name}, {profile.age}
+            {profile.name}, {profile.age} <CoupleBadge id={profile.id} />
           </h2>
 
           {profile.side && <p className="mt-0.5 text-sm text-neutral-500">{sideLabels[profile.side]}</p>}

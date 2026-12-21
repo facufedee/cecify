@@ -7,6 +7,8 @@ import StoryRing from '@/components/wall/StoryRing'
 import PhotoEditor from '@/components/photo/PhotoEditor'
 import { authFetch } from '@/lib/client-auth'
 import { POST_ASPECTS, uploadPhoto } from '@/lib/client-photo'
+import type { PhotoPrompt } from '@/lib/db'
+import { currentPrompt } from '@/lib/prompts'
 
 const CAPTION_MAX = 300
 
@@ -18,11 +20,24 @@ export default function NewPostPage() {
   const [sharing, setSharing] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [myPhoto, setMyPhoto] = useState('')
+  const [prompt, setPrompt] = useState<PhotoPrompt | null>(null) // la consigna que se ofrece
+  const [joining, setJoining] = useState(false) // la foto responde a la consigna
 
   useEffect(() => {
     authFetch('/api/profiles/me')
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => setMyPhoto(data?.profile?.mainPhotoUrl ?? ''))
+      .catch(() => {})
+
+    // Con ?prompt=<id> (boton "Participar") viene elegida; si no, se ofrece la del momento
+    const wanted = new URLSearchParams(window.location.search).get('prompt')
+    authFetch('/api/prompts')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { prompts: PhotoPrompt[] } | null) => {
+        const chosen = data?.prompts.find((p) => p.id === wanted)
+        setPrompt(chosen ?? currentPrompt(data?.prompts ?? []))
+        setJoining(Boolean(chosen))
+      })
       .catch(() => {})
   }, [])
 
@@ -57,7 +72,7 @@ export default function NewPostPage() {
       const res = await authFetch('/api/photos', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ photoUrl: uploaded.url, caption }),
+        body: JSON.stringify({ photoUrl: uploaded.url, caption, promptId: joining ? prompt?.id : undefined }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error ?? 'No se pudo publicar')
@@ -86,6 +101,15 @@ export default function NewPostPage() {
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
+        {prompt && (
+          <label className="flex items-center gap-3 bg-brand-soft px-4 py-3 text-sm">
+            <input type="checkbox" className="h-5 w-5 shrink-0 accent-brand" checked={joining} onChange={(e) => setJoining(e.target.checked)} />
+            <span className="min-w-0">
+              <span className="block text-xs font-semibold text-brand-dark">Participar de la consigna</span>
+              <span className="font-semibold">📸 {prompt.text}</span>
+            </span>
+          </label>
+        )}
         <label className="relative block cursor-pointer border-b border-ig-soft bg-ig-soft">
           {uploaded ? (
             // eslint-disable-next-line @next/next/no-img-element

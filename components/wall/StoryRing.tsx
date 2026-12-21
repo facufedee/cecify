@@ -6,12 +6,14 @@ export default function StoryRing({
   size = 64,
   ring = true,
   seen = false,
+  lazy = false,
   alt = '',
 }: {
   src: string
   size?: number
   ring?: boolean
   seen?: boolean // ya vista: el anillo pasa a gris
+  lazy?: boolean // fuera de la vista: se baja recien al acercarse
   alt?: string
 }) {
   const [error, setError] = useState(false)
@@ -23,6 +25,7 @@ export default function StoryRing({
       src={src}
       alt={alt}
       decoding="async"
+      loading={lazy ? 'lazy' : 'eager'}
       onError={() => setError(true)}
       className="h-full w-full rounded-full border-2 border-white bg-ig-soft object-cover"
     />

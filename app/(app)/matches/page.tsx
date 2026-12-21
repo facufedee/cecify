@@ -4,8 +4,12 @@ import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Loader2, MessageCircle } from 'lucide-react'
 import PushPrompt from '@/components/app/PushPrompt'
+import OnlineDot from '@/components/chat/OnlineDot'
+import ReadTicks from '@/components/chat/ReadTicks'
 import { REALTIME_EVENTS, useRealtime } from '@/components/app/RealtimeProvider'
+import CoupleBadge from '@/components/wedding/CoupleBadge'
 import { authFetch } from '@/lib/client-auth'
+import { messagePreview } from '@/lib/chat'
 import { formatListTime } from '@/lib/format'
 import type { Conversation } from '@/lib/db'
 
@@ -33,11 +37,13 @@ export default function MatchesPage() {
     const refresh = () => void load()
     window.addEventListener(REALTIME_EVENTS.message, refresh)
     window.addEventListener(REALTIME_EVENTS.match, refresh)
+    window.addEventListener(REALTIME_EVENTS.read, refresh)
     window.addEventListener('focus', refresh)
     const poll = setInterval(refresh, connected ? POLL_CONNECTED_MS : POLL_FALLBACK_MS)
     return () => {
       window.removeEventListener(REALTIME_EVENTS.message, refresh)
       window.removeEventListener(REALTIME_EVENTS.match, refresh)
+      window.removeEventListener(REALTIME_EVENTS.read, refresh)
       window.removeEventListener('focus', refresh)
       clearTimeout(first)
       clearInterval(poll)
@@ -98,13 +104,17 @@ export default function MatchesPage() {
             {fresh.map((c) => (
               <li key={c.id} className="shrink-0">
                 <Link href={`/matches/${c.id}`} className="flex w-16 flex-col items-center gap-1.5">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={c.other.photo}
-                    alt=""
-                    className="h-16 w-16 rounded-full object-cover ring-2 ring-brand ring-offset-2"
-                  />
+                  <span className="relative block h-16 w-16">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={c.other.photo}
+                      alt=""
+                      className="h-16 w-16 rounded-full object-cover ring-2 ring-brand ring-offset-2"
+                    />
+                    {c.other.online && <OnlineDot size={16} />}
+                  </span>
                   <span className="w-full truncate text-center text-xs font-medium">{c.other.name}</span>
+                  <CoupleBadge id={c.other.userId} />
                 </Link>
               </li>
             ))}
@@ -122,27 +132,37 @@ export default function MatchesPage() {
                   href={`/matches/${c.id}`}
                   className="flex items-center gap-3 px-6 py-3 transition-colors hover:bg-cream/60"
                 >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img loading="lazy" decoding="async" src={c.other.photo} alt="" className="h-14 w-14 shrink-0 rounded-full object-cover" />
+                  <span className="relative block h-14 w-14 shrink-0">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img loading="lazy" decoding="async" src={c.other.photo} alt="" className="h-14 w-14 rounded-full object-cover" />
+                    {c.other.online && <OnlineDot size={16} />}
+                  </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-baseline justify-between gap-2">
-                      <span className="truncate font-semibold">{c.other.name}</span>
-                      <span className="shrink-0 text-xs text-neutral-500">
+                      {/* En negrita solo los que tienen algo sin leer */}
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <span className={`truncate ${c.unread > 0 ? 'font-bold text-neutral-900' : 'text-neutral-800'}`}>{c.other.name}</span>
+                        <CoupleBadge id={c.other.userId} />
+                      </span>
+                      <span className={`shrink-0 text-xs ${c.unread > 0 ? 'font-bold text-brand' : 'text-neutral-500'}`}>
                         {formatListTime(c.lastMessage!.at)}
                       </span>
                     </div>
                     <div className="flex items-center justify-between gap-2">
                       <p
                         className={`truncate text-sm ${
-                          c.unread > 0 ? 'font-medium text-neutral-800' : 'text-neutral-500'
+                          c.unread > 0 ? 'font-bold text-neutral-900' : 'text-neutral-500'
                         }`}
                       >
-                        {c.lastMessage!.fromMe && 'Vos: '}
-                        {c.lastMessage!.content}
+                        {c.lastMessage!.fromMe && (
+                          <ReadTicks read={c.lastMessage!.isRead} size={16} className={`mr-1 align-text-bottom ${c.lastMessage!.isRead ? 'text-sky-600' : ''}`} />
+                        )}
+                        {messagePreview(c.lastMessage!)}
                       </p>
                       {c.unread > 0 && (
                         <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-brand px-1.5 text-xs font-bold text-white">
                           {c.unread}
+                          <span className="sr-only"> sin leer</span>
                         </span>
                       )}
                     </div>

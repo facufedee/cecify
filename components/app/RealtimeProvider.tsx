@@ -13,7 +13,7 @@ export const REALTIME_EVENTS = {
   photoLike: 'cecify:photo-like',
   photoComment: 'cecify:photo-comment',
   storyReply: 'cecify:story-reply',
-  read: 'cecify:read', // la otra persona leyo mis mensajes ("Visto")
+  read: 'cecify:read', // la otra persona leyo mis mensajes ("Leído")
 } as const
 
 type Realtime = {
@@ -46,7 +46,9 @@ export default function RealtimeProvider({ children }: { children: React.ReactNo
 
   const refreshUnread = useCallback(async () => {
     try {
-      const res = await authFetch('/api/messages/unread')
+      // Con la app a la vista, esta misma consulta avisa que la persona esta en linea
+      const active = document.visibilityState === 'visible'
+      const res = await authFetch(`/api/messages/unread${active ? '?active=1' : ''}`)
       if (!res.ok) return
       const data = await res.json()
       setUnread(data.unread)
@@ -141,9 +143,15 @@ export default function RealtimeProvider({ children }: { children: React.ReactNo
     if (!getToken()) return
     const first = setTimeout(refreshUnread, 0)
     const poll = setInterval(refreshUnread, connected ? UNREAD_POLL_CONNECTED_MS : UNREAD_POLL_FALLBACK_MS)
+    // Al volver a la app aparece en linea enseguida, sin esperar al proximo turno
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void refreshUnread()
+    }
+    document.addEventListener('visibilitychange', onVisible)
     return () => {
       clearTimeout(first)
       clearInterval(poll)
+      document.removeEventListener('visibilitychange', onVisible)
     }
   }, [connected, refreshUnread])
 

@@ -1,22 +1,20 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import Link from 'next/link'
 import { ExternalLink, Printer } from 'lucide-react'
 import InviteShare from '@/components/admin/InviteShare'
 import Qr from '@/components/admin/Qr'
 import { Badge, btn, Card, ErrorNote, inputClass, Spinner, useToast } from '@/components/admin/ui'
 import { adminJson, errorMessage } from '@/lib/admin-client'
 import type { EventAccess } from '@/lib/db/event'
+import type { Party } from '@/lib/db/bot'
+import { toLocalInput } from '@/lib/format'
 import { coupleInitials, coupleTitle, type CoupleNames } from '@/lib/profile-schema'
 import { shareLink, useWedding } from '@/lib/wedding-client'
 
 type Format = 'poster' | 'tables'
 
-// <input type="datetime-local"> trabaja en hora local sin zona: "2026-11-14T18:00"
-const toLocalInput = (d: Date) => {
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
-}
 const at = (base: Date, days: number, hours: number) => {
   const d = new Date(base)
   d.setDate(d.getDate() + days)
@@ -68,6 +66,8 @@ export default function AdminEventPage() {
   // Hora de la ultima carga o guardado: el estado (abierto / cerrado) se calcula contra ella
   const [loadedAt, setLoadedAt] = useState(0)
 
+  const [partyAt, setPartyAt] = useState<string | null>(null) // cuando es la fiesta (seccion Casamiento)
+
   const load = (e: EventAccess | null) => {
     setEvent(e)
     setLoadedAt(Date.now())
@@ -81,6 +81,10 @@ export default function AdminEventPage() {
     adminJson<{ event: EventAccess | null }>('/api/admin/event')
       .then((d) => load(d.event))
       .catch((e) => setError(errorMessage(e)))
+    // Solo para ofrecer "abrir hasta la boda": si falla, el resto de la pantalla anda igual
+    adminJson<{ party: Party }>('/api/admin/party')
+      .then((d) => setPartyAt(d.party.eventAt))
+      .catch(() => {})
   }, [])
 
   const save = async (range: { opensAt: string; closesAt: string }, message: string) => {
@@ -119,6 +123,7 @@ export default function AdminEventPage() {
   const isLocal = /localhost|127\.0\.0\.1|192\.168\.|10\./.test(base)
   // El QR es el link del casamiento (/c/CODIGO): guarda el codigo y lleva a buscar el nombre (y el PIN)
   const url = validBase && wedding?.code ? shareLink(base, wedding.code) : null
+  const canOpenUntilParty = partyAt !== null && Date.parse(partyAt) > now
   const validWindow = opens && closes && new Date(closes) > new Date(opens)
 
   return (
@@ -155,6 +160,15 @@ export default function AdminEventPage() {
           </div>
           {!validWindow && <ErrorNote>El cierre tiene que ser después de la apertura</ErrorNote>}
           {error && <ErrorNote>{error}</ErrorNote>}
+          {!partyAt && (
+            <p className="text-sm text-neutral-600">
+              Para dejarlo abierto hasta la boda con un toque, cargá la fecha en{' '}
+              <Link href="/admin/wedding" className="font-medium text-brand underline">
+                Casamiento
+              </Link>
+              .
+            </p>
+          )}
 
           <div className="flex flex-wrap gap-2">
             <button
@@ -165,6 +179,18 @@ export default function AdminEventPage() {
             >
               Guardar horario
             </button>
+            {canOpenUntilParty && (
+              <button
+                type="button"
+                className={btn.secondary}
+                disabled={saving}
+                onClick={() =>
+                  save({ opensAt: new Date().toISOString(), closesAt: partyAt }, 'Registro abierto hasta la boda').catch(() => {})
+                }
+              >
+                Abrir ahora hasta la boda ({pretty(partyAt)})
+              </button>
+            )}
             <button
               type="button"
               className={btn.secondary}

@@ -5,6 +5,7 @@ import { useSearchParams } from 'next/navigation'
 import { Download, Loader2, Plus, Search, Upload } from 'lucide-react'
 import { useMe } from '@/components/app/MeProvider'
 import { Badge, btn, Card, ConfirmDialog, EmptyState, ErrorNote, inputClass, Modal, Spinner, useToast } from '@/components/admin/ui'
+import CoupleBadge from '@/components/wedding/CoupleBadge'
 import { adminJson, downloadCsv, errorMessage } from '@/lib/admin-client'
 import type { AdminGuest } from '@/lib/db/admin'
 import { contactLabel, hasRealEmail } from '@/lib/event'
@@ -530,7 +531,10 @@ function GuestsInner() {
           <li key={g.id}>
             <Card className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
               <div className="min-w-0 flex-1 basis-48">
-                <p className="truncate font-medium">{g.name}</p>
+                <p className="flex items-center gap-1.5 font-medium">
+                  <span className="truncate">{g.name}</span>
+                  <CoupleBadge id={g.userId} />
+                </p>
                 <p className="truncate text-sm text-neutral-500">{contactLabel(g.email)}</p>
               </div>
               <div className="flex flex-wrap items-center gap-1.5">

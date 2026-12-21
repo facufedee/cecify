@@ -4,8 +4,18 @@ import { motion } from 'framer-motion'
 import { X } from 'lucide-react'
 import { useDialog } from '@/components/a11y/useDialog'
 
-// Foto de perfil en grande. Se cierra tocando en cualquier lado, con la X o con Escape.
-export default function PhotoZoom({ src, name, onClose }: { src: string; name: string; onClose: () => void }) {
+// Una foto en grande (de perfil, o la del chat con `label`). Se cierra tocando en cualquier lado, con la X o con Escape.
+export default function PhotoZoom({
+  src,
+  name,
+  label = `Foto de perfil de ${name}`,
+  onClose,
+}: {
+  src: string
+  name: string
+  label?: string
+  onClose: () => void
+}) {
   const dialogRef = useDialog<HTMLDivElement>(onClose)
 
   return (
@@ -13,7 +23,7 @@ export default function PhotoZoom({ src, name, onClose }: { src: string; name: s
       ref={dialogRef}
       role="dialog"
       aria-modal="true"
-      aria-label={`Foto de perfil de ${name}`}
+      aria-label={label}
       tabIndex={-1}
       className="absolute inset-0 z-50 flex items-center justify-center bg-black/90 p-4 outline-none focus-light"
       initial={{ opacity: 0 }}
@@ -24,7 +34,7 @@ export default function PhotoZoom({ src, name, onClose }: { src: string; name: s
     >
       <motion.img
         src={src}
-        alt={`Foto de perfil de ${name}`}
+        alt={label}
         className="max-h-full max-w-full rounded-2xl object-contain"
         initial={{ scale: 0.85 }}
         animate={{ scale: 1 }}

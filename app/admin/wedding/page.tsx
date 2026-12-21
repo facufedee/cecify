@@ -4,6 +4,9 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { Loader2, QrCode } from 'lucide-react'
 import { useMe } from '@/components/app/MeProvider'
+import CouplePicker from '@/components/admin/CouplePicker'
+import PartyBot from '@/components/admin/PartyBot'
+import PhotoPrompts from '@/components/admin/PhotoPrompts'
 import { btn, Card, ErrorNote, inputClass, Spinner, useToast } from '@/components/admin/ui'
 import ShareCode from '@/components/wedding/ShareCode'
 import { authFetch } from '@/lib/client-auth'
@@ -125,6 +128,12 @@ export default function AdminWeddingPage() {
           onSaved={() => show('Nombres guardados')}
         />
       </Card>
+
+      <CouplePicker names={wedding} onSaved={() => show('Insignias guardadas')} />
+
+      <PartyBot onDone={show} />
+
+      <PhotoPrompts onDone={show} />
 
       <Card className="space-y-4 p-4">
         <div>

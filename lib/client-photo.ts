@@ -24,5 +24,7 @@ export const POST_ASPECTS = [
   { id: 'square', label: 'Cuadrada', aspect: 1 },
   { id: 'portrait', label: 'Vertical 4:5', aspect: 4 / 5 },
 ]
+// El bot de la fiesta las publica en un marco cuadrado
+export const PARTY_ASPECTS = [{ id: 'square', label: 'Cuadrada', aspect: 1 }]
 // Las fotos de perfil se muestran siempre en 4:5 (tarjeta de Descubrir): se encuadran a ese formato
 export const PROFILE_ASPECTS = [{ id: 'portrait', label: 'Perfil 4:5', aspect: 4 / 5 }]

@@ -1,7 +1,7 @@
 // Reglas de la pantalla de invitados que no dependen de la pantalla (para poder probarlas). Sin imports de servidor.
 import type { CoupleNames, Side } from '@/lib/profile-schema'
 
-export type GuestCard = { userId: string; name: string; photo: string; side: Side | null }
+export type GuestCard = { userId: string; name: string; photo: string; side: Side | null; online: boolean }
 
 export const SIDE_FILTERS = ['all', 'bride', 'groom'] as const
 export type SideFilter = (typeof SIDE_FILTERS)[number]
