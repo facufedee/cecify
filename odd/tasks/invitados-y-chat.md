@@ -20,11 +20,22 @@
 ## Tareas (ruta: directa, en línea; el contexto ya estaba leído al empezar a escribir)
 
 - [x] T1 Migración SQL + tests de base
-- [ ] T2 Capa de datos y API routes
-- [ ] T3 Pantalla de invitados y botón "Enviar mensaje" en el perfil
-- [ ] T4 Pestañas Invitados y Chat, y textos del chat sin match
-- [ ] T5 Verificación: vitest, tsc, eslint y navegador
+- [x] T2 Capa de datos y API routes
+- [x] T3 Pantalla de invitados y botón "Enviar mensaje" en el perfil
+- [x] T4 Pestañas Invitados y Chat, y textos del chat sin match
+- [x] T5 Verificación: vitest, tsc, eslint y navegador
 
 ## Despliegue
 
 Aplicar `20261220140000_guests_and_direct_chat.sql` en Supabase **antes** de publicar el código.
+
+## Evidencia
+
+- Base: los 9 tests nuevos fallaban antes de la migración; después pasan los 264. Unit: 207. tsc y eslint sin errores.
+- Navegador (375x812, base local, un invitado del lado de Lucas): abre en "De Lucas"; perfil de Lucía, mensaje, respuesta,
+  contador en "Chat" y se limpia al leer. Sin match no aparecen "Contacto" ni "Deshacer match".
+- Sin probar: push real, socket real y Supabase real.
+
+## Próximo paso
+
+Aplicar la migración en Supabase y después publicar.

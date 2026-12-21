@@ -6,6 +6,7 @@ import { useParams, useRouter } from 'next/navigation'
 import { AnimatePresence } from 'framer-motion'
 import { ArrowLeft, AtSign, Loader2, MessageCircle, MoreVertical, Send } from 'lucide-react'
 import ActionSheet from '@/components/wall/ActionSheet'
+import StoryRing from '@/components/wall/StoryRing'
 import { useSafety } from '@/components/safety/useSafety'
 import { REALTIME_EVENTS, useRealtime } from '@/components/app/RealtimeProvider'
 import { authFetch, getSessionUserId } from '@/lib/client-auth'
@@ -282,7 +283,7 @@ export default function ChatPage() {
       <div className="flex h-full flex-col items-center justify-center gap-3 px-8 text-center">
         <p className="font-semibold">{error ?? 'No encontramos esta conversación'}</p>
         <Link href="/matches" className="text-sm text-brand underline">
-          Volver a mis matches
+          Volver a mis chats
         </Link>
       </div>
     )
@@ -303,8 +304,9 @@ export default function ChatPage() {
         >
           <ArrowLeft size={18} />
         </button>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={conv.other.photo} alt="" className="h-10 w-10 shrink-0 rounded-full object-cover" />
+        <Link href={`/photos/u/${conv.other.userId}`} aria-label={`Ver el perfil de ${conv.other.name}`} className="shrink-0 rounded-full">
+          <StoryRing src={conv.other.photo} size={40} ring={false} />
+        </Link>
         <div className="min-w-[5rem] flex-1">
           <h1 className="truncate font-semibold leading-tight">
             {conv.other.name}
@@ -369,9 +371,8 @@ export default function ChatPage() {
       <div ref={scrollRef} onScroll={onScroll} className="chat-bg min-h-0 flex-1 overflow-y-auto px-4 py-4">
         {messages.length === 0 ? (
           <div className="flex h-full flex-col items-center justify-center text-center">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={conv.other.photo} alt="" className="h-24 w-24 rounded-full object-cover shadow" />
-            <p className="mt-4 text-lg font-semibold">¡Hicieron match!</p>
+            <StoryRing src={conv.other.photo} size={96} ring={false} />
+            <p className="mt-4 text-lg font-semibold">{conv.matchId ? '¡Hicieron match!' : conv.other.name}</p>
             <p className="mt-1 text-sm text-neutral-500">Rompé el hielo y escribile a {conv.other.name}.</p>
             <div className="mt-4 flex flex-wrap justify-center gap-2">
               {ICEBREAKERS.map((s) => (
@@ -505,13 +506,17 @@ export default function ChatPage() {
                   safety.openReport({ name: conv.other.name, userId: conv.other.userId, type: 'chat', conversationId: id })
                 },
               },
-              {
-                label: 'Deshacer match',
-                onClick: () => {
-                  setMenu(false)
-                  safety.openUnmatch(id, conv.other.name)
-                },
-              },
+              ...(conv.matchId
+                ? [
+                    {
+                      label: 'Deshacer match',
+                      onClick: () => {
+                        setMenu(false)
+                        safety.openUnmatch(id, conv.other.name)
+                      },
+                    },
+                  ]
+                : []),
               {
                 label: 'Bloquear',
                 destructive: true,

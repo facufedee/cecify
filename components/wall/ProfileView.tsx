@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AnimatePresence } from 'framer-motion'
 import { ArrowLeft, Camera, Heart, LayoutGrid, Loader2, LogOut, MessageCircle, MoreHorizontal } from 'lucide-react'
+import { useStartChat } from '@/components/guests/useStartChat'
 import InstallApp from '@/components/app/InstallApp'
 import { useMe } from '@/components/app/MeProvider'
 import StoryViewer from '@/components/stories/StoryViewer'
@@ -33,6 +34,7 @@ export default function ProfileView({ userId }: { userId?: string }) {
   const [viewing, setViewing] = useState<string | null>(null)
   const actions = usePostActions(photos, setPhotos)
   const [menu, setMenu] = useState(false)
+  const chat = useStartChat()
   // Historias vigentes de esta persona: sin ellas el avatar va con el borde comun
   const [story, setStory] = useState<StoryAuthor | null>(null)
   const [storyOpen, setStoryOpen] = useState(false)
@@ -171,6 +173,24 @@ export default function ProfileView({ userId }: { userId?: string }) {
           </div>
 
           {author.bio && <p className="mt-3 text-sm">{author.bio}</p>}
+
+          {!isMe && userId && (
+            <>
+              <button
+                type="button"
+                onClick={() => void chat.startChat(userId)}
+                disabled={chat.starting !== null}
+                className="mt-4 flex w-full items-center justify-center gap-2 rounded-lg bg-brand py-2 text-sm font-semibold text-white disabled:opacity-60"
+              >
+                {chat.starting ? <Loader2 size={16} className="animate-spin" /> : <MessageCircle size={16} />} Enviar mensaje
+              </button>
+              {chat.error && (
+                <p role="alert" className="mt-1 text-center text-xs text-red-600">
+                  {chat.error}
+                </p>
+              )}
+            </>
+          )}
 
           {isMe && (
             <div className="mt-4 flex gap-2">

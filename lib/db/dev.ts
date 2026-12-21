@@ -36,6 +36,7 @@ export const resetProfile = async (userId: string, only?: 'swipes' | 'story-view
   if (only === 'story-views') return
   // matches -> conversations -> messages caen en cascada
   await db.query('delete from matches where user1_id = $1 or user2_id = $1', [userId])
+  await db.query('delete from conversations where user1_id = $1 or user2_id = $1', [userId]) // los chats sin match
   await db.query('delete from swipes where from_user_id = $1 or to_user_id = $1', [userId])
   await db.query('delete from blocks where blocker_id = $1 or blocked_id = $1', [userId])
   await db.query('delete from reports where reporter_id = $1 or reported_user_id = $1', [userId])

@@ -34,7 +34,7 @@ Celular (React)  ──fetch + JWT──▶  API routes de Next (app/api)  ─�
 
 ```
 app/
-  (app)/            pantallas con sesión: discover, matches (+ chat), photos (muro), stories, profile
+  (app)/            pantallas con sesión: discover, guests, matches (chat), photos (muro), stories, profile
   admin/            panel de organizadores (resumen, reportes, invitados, registro, contenido, mi cuenta)
   login/            entrada de invitados (nombre + PIN) y login/admin (organizadores)
   onboarding/       armado del perfil la primera vez

@@ -1,10 +1,10 @@
-// Matches y chat
+// Matches y chat (con o sin match)
 import { callFn, iso } from '@/lib/db/core'
 
 export type Conversation = {
   id: string
-  matchId: string
-  matchedAt: string
+  matchId: string | null // null = chat sin match: `other.contact` viene vacio
+  matchedAt: string // sin match, cuando se abrio el chat
   other: {
     userId: string
     profileId: string
@@ -19,7 +19,7 @@ export type Conversation = {
 
 type ConversationRow = {
   conversation_id: string
-  match_id: string
+  match_id: string | null
   matched_at: string | Date
   other_user_id: string
   other_profile_id: string
@@ -53,6 +53,13 @@ export const listConversations = async (userId: string): Promise<Conversation[]>
         : null,
     unread: r.unread_count,
   }))
+}
+
+// Abre (o recupera) el chat con otro invitado, sin necesidad de match.
+// null = no se puede: es uno mismo, no existe, es de otro casamiento o hay un bloqueo.
+export const startConversation = async (userId: string, otherId: string): Promise<string | null> => {
+  const [r] = await callFn<{ out_id: string }>('start_conversation', { p_user: userId, p_other: otherId })
+  return r?.out_id ?? null
 }
 
 export type ChatMessage = {

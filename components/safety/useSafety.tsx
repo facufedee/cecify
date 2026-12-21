@@ -78,7 +78,7 @@ export function useSafety(
           <ActionSheet
             key="block"
             title={`¿Bloquear a ${block.name}?`}
-            message="No van a poder verse en Descubrir, el muro ni las historias, y se deshace el match si lo hay. No se le avisa."
+            message="No van a poder verse en Invitados, Descubrir, el muro ni las historias, y se borra el chat y el match si los hay. No se le avisa."
             onClose={() => setBlock(null)}
             actions={[{ label: 'Bloquear', destructive: true, onClick: () => doBlock(block) }]}
           />

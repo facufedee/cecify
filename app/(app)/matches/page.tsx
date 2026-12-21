@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { Heart, Loader2 } from 'lucide-react'
+import { Loader2, MessageCircle } from 'lucide-react'
 import PushPrompt from '@/components/app/PushPrompt'
 import { REALTIME_EVENTS, useRealtime } from '@/components/app/RealtimeProvider'
 import { authFetch } from '@/lib/client-auth'
@@ -49,7 +49,7 @@ export default function MatchesPage() {
       <div className="flex h-full items-center justify-center">
         {failed ? (
           <button type="button" onClick={load} className="text-sm text-brand underline">
-            No se pudieron cargar tus matches. Reintentar
+            No se pudieron cargar tus chats. Reintentar
           </button>
         ) : (
           <Loader2 className="animate-spin text-brand" />
@@ -67,17 +67,17 @@ export default function MatchesPage() {
         <PushPrompt />
         <div className="flex flex-col items-center px-8 text-center">
         <span className="flex h-16 w-16 items-center justify-center rounded-full bg-brand-soft text-brand">
-          <Heart size={30} />
+          <MessageCircle size={30} />
         </span>
-        <h1 className="mt-4 text-xl font-semibold">Todavía no tenés matches</h1>
+        <h1 className="mt-4 text-xl font-semibold">Todavía no tenés mensajes</h1>
         <p className="mt-1 text-sm text-neutral-500">
-          Cuando vos y otro invitado se den like, van a aparecer acá para chatear.
+          Elegí a cualquier invitado y escribile. Tus matches también van a aparecer acá.
         </p>
         <Link
-          href="/discover"
+          href="/guests"
           className="mt-5 rounded-2xl bg-brand px-6 py-2.5 text-sm font-medium text-white"
         >
-          Ir a descubrir
+          Ver invitados
         </Link>
         </div>
       </div>
@@ -87,7 +87,7 @@ export default function MatchesPage() {
   return (
     <div className="flex h-full flex-col overflow-y-auto">
       <header className="px-6 pb-2 pt-5">
-        <h1 className="text-2xl font-semibold">Tus matches</h1>
+        <h1 className="text-2xl font-semibold">Chat</h1>
       </header>
       <PushPrompt />
 
