@@ -60,7 +60,7 @@ const TITLES: Record<StepId, string> = {
 }
 
 const SUBTITLES: Partial<Record<StepId, string>> = {
-  selfie: 'Es la foto que van a ver los demás invitados.',
+  selfie: 'O elegí una de tu galería. Es la foto que van a ver los demás invitados.',
   match: 'Si no, igual podés subir fotos y ver el muro de la fiesta.',
   ageRange: 'Solo vas a ver (y te van a ver) personas en este rango.',
   interests: `Elegí de 1 a ${MAX_INTERESTS}.`,
