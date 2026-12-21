@@ -35,6 +35,7 @@ Aplicar `20261220140000_guests_and_direct_chat.sql` en Supabase **antes** de pub
 - Navegador (375x812, base local, un invitado del lado de Lucas): abre en "De Lucas"; perfil de Lucía, mensaje, respuesta,
   contador en "Chat" y se limpia al leer. Sin match no aparecen "Contacto" ni "Deshacer match".
 - Sin probar: push real, socket real y Supabase real.
+- Commits: 37a8864 y db67310.
 
 ## Próximo paso
 
