@@ -1,7 +1,13 @@
 // Reglas de la pantalla de invitados que no dependen de la pantalla (para poder probarlas). Sin imports de servidor.
 import type { CoupleNames, Side } from '@/lib/profile-schema'
 
-export type GuestCard = { userId: string; name: string; photo: string; side: Side | null; online: boolean }
+export type GuestCard = { userId: string; name: string; photo: string; side: Side | null; online: boolean; isNew: boolean }
+
+// Al recargar la lista, quien ya figuraba como nuevo lo sigue siendo hasta salir de la pantalla
+export const keepNew = (prev: GuestCard[] | null, next: GuestCard[]): GuestCard[] => {
+  const marked = new Set(prev?.filter((g) => g.isNew).map((g) => g.userId))
+  return next.map((g) => (marked.has(g.userId) ? { ...g, isNew: true } : g))
+}
 
 export const SIDE_FILTERS = ['all', 'bride', 'groom'] as const
 export type SideFilter = (typeof SIDE_FILTERS)[number]

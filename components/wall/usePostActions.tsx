@@ -6,14 +6,18 @@ import { AnimatePresence } from 'framer-motion'
 import ActionSheet from '@/components/wall/ActionSheet'
 import { useSafety } from '@/components/safety/useSafety'
 import CommentsSheet from '@/components/wall/CommentsSheet'
+import ShareSheet from '@/components/wall/ShareSheet'
 import { authFetch, getSessionUserId } from '@/lib/client-auth'
 import type { WallPhoto } from '@/lib/db'
 
-// Acciones compartidas por el feed, la grilla y el visor: me gusta, comentarios, menu y borrado.
-export function usePostActions(photos: WallPhoto[], setPhotos: Dispatch<SetStateAction<WallPhoto[]>>) {
+// Acciones compartidas por el feed, la grilla y el visor: me gusta, comentarios, compartir, menu y borrado.
+// `onStory`: puse una publicacion en mi historia (para actualizar el carrusel).
+export function usePostActions(photos: WallPhoto[], setPhotos: Dispatch<SetStateAction<WallPhoto[]>>, onStory?: () => void) {
   const router = useRouter()
   const myId = getSessionUserId()
   const [commentsFor, setCommentsFor] = useState<string | null>(null)
+  const [sharing, setSharing] = useState<WallPhoto | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
   const [menuFor, setMenuFor] = useState<WallPhoto | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<WallPhoto | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -90,6 +94,19 @@ export function usePostActions(photos: WallPhoto[], setPhotos: Dispatch<SetState
             }
           />
         )}
+        {sharing && (
+          <ShareSheet
+            key="share"
+            photo={sharing}
+            onClose={() => setSharing(null)}
+            onShared={({ sent, story }) => {
+              setSharing(null)
+              setNotice(sent > 0 && story ? 'Enviada y publicada en tu historia' : story ? 'Publicada en tu historia' : 'Enviada')
+              setTimeout(() => setNotice(null), 2500)
+              if (story) onStory?.()
+            }}
+          />
+        )}
         {menuFor && !confirmDelete && (
           <ActionSheet
             key="menu"
@@ -145,6 +162,9 @@ export function usePostActions(photos: WallPhoto[], setPhotos: Dispatch<SetState
         )}
       </AnimatePresence>
       {safety.overlays}
+      <p role="status" className={notice ? 'absolute inset-x-6 bottom-20 z-40 rounded-xl bg-ig-text px-4 py-2.5 text-center text-sm text-white shadow-lg' : 'sr-only'}>
+        {notice}
+      </p>
       {error && (
         <p
           role="alert"
@@ -160,6 +180,7 @@ export function usePostActions(photos: WallPhoto[], setPhotos: Dispatch<SetState
     myId,
     like,
     openComments: (p: WallPhoto) => setCommentsFor(p.id),
+    share: (p: WallPhoto) => setSharing(p),
     openMenu: (p: WallPhoto) => setMenuFor(p),
     openAuthor,
     overlays,

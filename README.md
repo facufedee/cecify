@@ -114,6 +114,9 @@ Decisiones de diseño que conviene conocer:
 - **Muro al azar:** `/api/photos?seed=` mezcla las fotos (`list_photos_shuffled`); cada visita usa otra semilla.
 - **Insignia de los novios:** en *Casamiento* se elige qué invitados son los novios (`weddings.partner_a_user` y `partner_b_user`);
   `/api/wedding` lo devuelve y `components/wedding/CoupleBadge.tsx` dibuja «Novia» o «Novio» junto al nombre según el id.
+- **Invitados nuevos:** el numerito de *Invitados* cuenta quienes crearon su perfil después de `users.guests_seen_at`; se apaga al abrir la lista.
+- **Compartir publicaciones:** el avión de papel del muro la manda por chat (`messages.shared_photo_id`) o la pone en la historia propia
+  (`stories.shared_photo_id`). Al borrar la original, el mensaje dice que ya no está y la historia desaparece.
 - **Consignas de fotos:** `photo_prompts` y `photos.prompt_id`. Las abre una publicación del bot, por turno o desde *Casamiento*; la más
   nueva se ofrece arriba del muro durante 14 días y sus fotos se ven juntas en `/photos/c/[id]`.
 - **Bot de la fiesta:** `lib/bot.ts` decide qué y cuándo publica (cada 2 o 3 días), `lib/bot-image.tsx` dibuja la imagen y

@@ -13,7 +13,7 @@ export default function MessageMenu({
   onCopy,
   onClose,
 }: {
-  message: { content: string; imageUrl: string | null }
+  message: { content: string; imageUrl: string | null; shared: unknown }
   mine: string | null // la reaccion que ya puse
   onReact: (emoji: string | null) => void
   onReply: () => void
@@ -53,7 +53,7 @@ export default function MessageMenu({
           <button type="button" onClick={onReply} className={item}>
             <Reply size={19} aria-hidden /> Responder
           </button>
-          {message.content && (
+          {message.content && !message.shared && (
             <button type="button" onClick={onCopy} className={item}>
               <Copy size={19} aria-hidden /> Copiar texto
             </button>

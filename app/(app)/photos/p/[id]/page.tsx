@@ -65,6 +65,7 @@ function Post() {
             priority
             onLike={actions.like}
             onOpenComments={actions.openComments}
+            onShare={actions.share}
             onOpenMenu={actions.openMenu}
             onOpenAuthor={actions.openAuthor}
           />

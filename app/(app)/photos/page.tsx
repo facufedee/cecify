@@ -45,7 +45,6 @@ export default function PhotosPage() {
   const openedAt = useRef<string | null>(null) // hora del servidor al entrar: lo posterior es nuevo
   const loading = useRef(false)
   const sentinel = useRef<HTMLDivElement>(null)
-  const actions = usePostActions(photos, setPhotos)
 
   const loadMore = useCallback(async () => {
     if (loading.current) return
@@ -105,6 +104,7 @@ export default function PhotosPage() {
     }
     await Promise.allSettled([stories(), people(), prompts()])
   }, [])
+  const actions = usePostActions(photos, setPhotos, loadRings)
 
   useEffect(() => {
     const first = setTimeout(() => {
@@ -294,6 +294,7 @@ export default function PhotosPage() {
             priority={index < 2}
             onLike={actions.like}
             onOpenComments={actions.openComments}
+            onShare={actions.share}
             onOpenMenu={actions.openMenu}
             onOpenAuthor={actions.openAuthor}
           />

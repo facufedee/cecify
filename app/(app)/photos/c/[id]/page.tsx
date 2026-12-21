@@ -113,6 +113,7 @@ export default function PromptPage() {
                 hidePrompt
                 onLike={actions.like}
                 onOpenComments={actions.openComments}
+                onShare={actions.share}
                 onOpenMenu={actions.openMenu}
                 onOpenAuthor={actions.openAuthor}
               />
