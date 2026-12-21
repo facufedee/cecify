@@ -1,0 +1,158 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import Link from 'next/link'
+import { Loader2, MessageCircle, Search } from 'lucide-react'
+import { useStartChat } from '@/components/guests/useStartChat'
+import { authFetch } from '@/lib/client-auth'
+import { defaultFilter, filterGuests, filterLabels, SIDE_FILTERS, type GuestCard, type SideFilter } from '@/lib/guest-directory'
+import type { Side } from '@/lib/profile-schema'
+import { useWedding } from '@/lib/wedding-client'
+
+export default function GuestsPage() {
+  const wedding = useWedding()
+  const { startChat, starting, error } = useStartChat()
+  const [guests, setGuests] = useState<GuestCard[] | null>(null)
+  const [mySide, setMySide] = useState<Side | null>(null)
+  const [chosen, setChosen] = useState<SideFilter | null>(null) // null = todavia no toco ningun filtro
+  const [query, setQuery] = useState('')
+  const [failed, setFailed] = useState(false)
+
+  const load = useCallback(async () => {
+    try {
+      const res = await authFetch('/api/guests')
+      if (!res.ok) throw new Error()
+      const data = (await res.json()) as { guests: GuestCard[]; mySide: Side | null }
+      setGuests(data.guests)
+      setMySide(data.mySide)
+      setFailed(false)
+    } catch {
+      setFailed(true)
+    }
+  }, [])
+
+  useEffect(() => {
+    const refresh = () => void load()
+    const first = setTimeout(refresh, 0)
+    window.addEventListener('focus', refresh)
+    return () => {
+      clearTimeout(first)
+      window.removeEventListener('focus', refresh)
+    }
+  }, [load])
+
+  const filter = chosen ?? defaultFilter(mySide)
+  const labels = useMemo(() => filterLabels(wedding), [wedding])
+  const shown = useMemo(() => filterGuests(guests ?? [], filter, query), [guests, filter, query])
+
+  if (guests === null) {
+    return (
+      <div className="flex h-full items-center justify-center">
+        {failed ? (
+          <button type="button" onClick={() => void load()} className="text-sm text-brand underline">
+            No se pudieron cargar los invitados. Reintentar
+          </button>
+        ) : (
+          <Loader2 className="animate-spin text-brand" />
+        )}
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex h-full flex-col">
+      <header className="space-y-3 px-4 pb-3 pt-5">
+        <h1 className="px-1 text-2xl font-semibold">Invitados</h1>
+        <label className="flex items-center gap-2 rounded-full bg-cream px-4 ring-1 ring-transparent focus-within:bg-white focus-within:ring-brand">
+          <Search size={18} className="shrink-0 text-neutral-500" aria-hidden />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Buscar por nombre"
+            aria-label="Buscar invitados por nombre"
+            autoComplete="off"
+            className="min-w-0 flex-1 bg-transparent py-2.5 text-sm outline-none placeholder:text-neutral-600"
+          />
+        </label>
+        <div role="group" aria-label="De parte de quién" className="flex gap-2 overflow-x-auto no-scrollbar">
+          {SIDE_FILTERS.map((f) => (
+            <button
+              key={f}
+              type="button"
+              aria-pressed={filter === f}
+              onClick={() => setChosen(f)}
+              className={`shrink-0 rounded-full px-4 py-2 text-sm font-medium transition-colors ${
+                filter === f ? 'bg-brand text-white' : 'bg-cream text-neutral-600'
+              }`}
+            >
+              {labels[f]}
+            </button>
+          ))}
+        </div>
+      </header>
+
+      {error && (
+        <p role="alert" className="px-4 pb-2 text-center text-xs text-red-600">
+          {error}
+        </p>
+      )}
+
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+        {shown.length === 0 ? (
+          <p className="px-6 py-16 text-center text-sm text-neutral-500">
+            {query.trim()
+              ? 'No encontramos a nadie con ese nombre.'
+              : filter === 'all'
+                ? 'Todavía no entró ningún otro invitado.'
+                : 'Todavía no entró nadie de este lado.'}
+          </p>
+        ) : (
+          <ul className="grid grid-cols-3 gap-x-3 gap-y-5">
+            {shown.map((g) => (
+              <li key={g.userId} className="flex min-w-0 flex-col gap-1.5">
+                <Link href={`/photos/u/${g.userId}`} className="flex flex-col gap-1.5">
+                  <GuestPhoto src={g.photo} name={g.name} />
+                  <span className="truncate text-center text-sm font-medium">{g.name}</span>
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => void startChat(g.userId)}
+                  disabled={starting !== null}
+                  aria-label={`Escribirle a ${g.name}`}
+                  className="flex items-center justify-center gap-1.5 rounded-xl bg-brand-soft py-2 text-xs font-semibold text-brand-dark disabled:opacity-60"
+                >
+                  {starting === g.userId ? <Loader2 size={14} className="animate-spin" /> : <MessageCircle size={14} />}
+                  Mensaje
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// Sin foto (o si no carga) queda la inicial del nombre
+function GuestPhoto({ src, name }: { src: string; name: string }) {
+  const [broken, setBroken] = useState(false)
+  if (!src || broken) {
+    return (
+      <span aria-hidden className="flex aspect-square w-full items-center justify-center rounded-2xl bg-brand-soft text-3xl font-semibold text-brand-dark">
+        {[...name.trim()][0]?.toUpperCase()}
+      </span>
+    )
+  }
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={src}
+      alt=""
+      loading="lazy"
+      decoding="async"
+      onError={() => setBroken(true)}
+      className="aspect-square w-full rounded-2xl bg-cream object-cover"
+    />
+  )
+}

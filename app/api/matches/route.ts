@@ -6,7 +6,8 @@ export async function GET(req: Request) {
   if (!auth) return unauthorized()
 
   try {
-    const conversations = await listConversations(auth.userId)
+    // Un chat sin match en el que nadie escribio todavia no se muestra (alguien toco "Mensaje" y se fue)
+    const conversations = (await listConversations(auth.userId)).filter((c) => c.matchId || c.lastMessage)
     return Response.json({
       conversations,
       unreadTotal: conversations.reduce((sum, c) => sum + c.unread, 0),

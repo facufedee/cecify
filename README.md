@@ -81,7 +81,7 @@ Ver `.env.example`. Las importantes:
 
 ```
 app/
-  (app)/          pantallas con sesión: discover, matches (+chat), photos (muro), stories, profile
+  (app)/          pantallas con sesión: discover, guests, matches (chat), photos (muro), stories, profile
   api/            API routes (auth, profiles, swipes, matches, messages, photos, stories)
   login, onboarding
 components/       wall/ (muro), stories/, discover/, onboarding/, app/ (navegación, tiempo real)

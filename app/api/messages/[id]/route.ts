@@ -10,7 +10,7 @@ const parseDate = (v: string | null) => {
   return Number.isNaN(d.getTime()) ? undefined : d.toISOString()
 }
 
-// Mensajes de una conversacion + datos de la otra persona (incluye su contacto: ya hay match).
+// Mensajes de una conversacion + datos de la otra persona (incluye su contacto solo si hay match).
 // ?after=<iso> devuelve solo los nuevos (polling); ?before=<iso> pagina hacia atras.
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const auth = await getAuth(req)

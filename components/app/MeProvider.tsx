@@ -8,7 +8,6 @@ import type { Role } from '@/lib/roles'
 export type Me = {
   profile: Profile | null
   role: Role
-  matchesCount: number
 }
 
 type MeContextValue = {
@@ -30,7 +29,7 @@ export default function MeProvider({ children }: { children: React.ReactNode }) 
       const res = await authFetch('/api/profiles/me')
       if (!res.ok) return null
       const data = await res.json()
-      return { profile: data.profile, role: data.role, matchesCount: data.matchesCount ?? 0 }
+      return { profile: data.profile, role: data.role }
     } catch {
       return null // sin conexion: se queda con lo que habia
     }

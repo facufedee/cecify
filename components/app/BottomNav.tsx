@@ -2,14 +2,16 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Compass, Heart, Image as ImageIcon, User } from 'lucide-react'
+import { Compass, Image as ImageIcon, MessageCircle, User, Users } from 'lucide-react'
 import { useMe } from '@/components/app/MeProvider'
 import { useRealtime } from '@/components/app/RealtimeProvider'
 
 const ITEMS = [
   { href: '/discover', label: 'Descubrir', Icon: Compass },
-  { href: '/matches', label: 'Matches', Icon: Heart },
+  { href: '/guests', label: 'Invitados', Icon: Users },
   { href: '/photos', label: 'Fotos', Icon: ImageIcon },
+  // La ruta sigue siendo /matches: la usan los push ya enviados
+  { href: '/matches', label: 'Chat', Icon: MessageCircle },
   { href: '/profile', label: 'Perfil', Icon: User },
 ]
 
@@ -24,14 +26,9 @@ export default function BottomNav() {
   // El chat y los compositores de fotos e historias ocupan toda la pantalla
   if (pathname.startsWith('/matches/') || FULL_SCREEN.includes(pathname)) return null
 
-  // Quien eligio "solo compartir momentos" no ve Descubrir ni Matches (salvo que ya tenga matches)
+  // Quien eligio "solo compartir momentos" no ve Descubrir
   const onlyWall = me?.profile?.wantsMatch === false
-  const items = ITEMS.filter(({ href }) => {
-    if (!onlyWall) return true
-    if (href === '/discover') return false
-    if (href === '/matches') return (me?.matchesCount ?? 0) > 0
-    return true
-  })
+  const items = ITEMS.filter(({ href }) => !(onlyWall && href === '/discover'))
 
   return (
     <nav aria-label="Principal" className="flex border-t border-neutral-100 bg-white px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2">
