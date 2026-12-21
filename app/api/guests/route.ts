@@ -1,8 +1,8 @@
 import { getAuth, unauthorized } from '@/lib/api-auth'
-import { getUserContext, listGuests } from '@/lib/db'
+import { listGuests } from '@/lib/db'
 import { rateLimit } from '@/lib/rate-limit'
 
-// Los demas invitados del casamiento + el lado de quien mira (para abrir la lista en el suyo)
+// Los demas invitados del casamiento
 export async function GET(req: Request) {
   const auth = await getAuth(req)
   if (!auth) return unauthorized()
@@ -12,8 +12,7 @@ export async function GET(req: Request) {
   }
 
   try {
-    const [guests, me] = await Promise.all([listGuests(auth.userId), getUserContext(auth.userId)])
-    return Response.json({ guests, mySide: me?.profile?.side ?? me?.guestSide ?? null })
+    return Response.json({ guests: await listGuests(auth.userId) })
   } catch (error) {
     console.error('guests error:', error)
     return Response.json({ error: 'Error del servidor' }, { status: 500 })

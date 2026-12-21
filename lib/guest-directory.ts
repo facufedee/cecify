@@ -6,10 +6,6 @@ export type GuestCard = { userId: string; name: string; photo: string; side: Sid
 export const SIDE_FILTERS = ['all', 'bride', 'groom'] as const
 export type SideFilter = (typeof SIDE_FILTERS)[number]
 
-// Se abre en el lado de quien mira; "de los dos" o sin dato ve a todos
-export const defaultFilter = (mySide: Side | null): SideFilter =>
-  mySide === 'bride' || mySide === 'groom' ? mySide : 'all'
-
 export const filterLabels = (names: CoupleNames | null): Record<SideFilter, string> => ({
   all: 'Todos',
   bride: `De ${names?.partnerA.trim() || 'la novia'}`,
