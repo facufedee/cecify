@@ -5,21 +5,33 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AnimatePresence } from 'framer-motion'
 import { Bell, Camera, Loader2, Plus, SquarePlus } from 'lucide-react'
+import OnlineDot from '@/components/chat/OnlineDot'
 import PostCard from '@/components/wall/PostCard'
+import PromptBanner from '@/components/wall/PromptBanner'
 import ActionSheet from '@/components/wall/ActionSheet'
 import StoryRing from '@/components/wall/StoryRing'
 import StoryViewer from '@/components/stories/StoryViewer'
 import { usePostActions } from '@/components/wall/usePostActions'
 import { REALTIME_EVENTS, useRealtime } from '@/components/app/RealtimeProvider'
+import CoupleBadge from '@/components/wedding/CoupleBadge'
 import { authFetch } from '@/lib/client-auth'
-import type { StoryAuthor, WallPhoto } from '@/lib/db'
+import { coupleFirst, coupleLabelOf } from '@/lib/couple'
+import type { PhotoPrompt, StoryAuthor, WallPhoto } from '@/lib/db'
+import type { GuestCard } from '@/lib/guest-directory'
+import { currentPrompt } from '@/lib/prompts'
+import { useWedding } from '@/lib/wedding-client'
 
 const PAGE = 8
+
+// Fuera del componente: un valor al azar no es parte del render
+const newSeed = () => Math.random().toString(36).slice(2, 12) || 'muro'
 
 export default function PhotosPage() {
   const router = useRouter()
   const { newNotifications } = useRealtime()
   const [rings, setRings] = useState<StoryAuthor[]>([])
+  const [guests, setGuests] = useState<GuestCard[]>([])
+  const [prompt, setPrompt] = useState<PhotoPrompt | null>(null)
   const [storyQueue, setStoryQueue] = useState<StoryAuthor[] | null>(null)
   const [createMenu, setCreateMenu] = useState(false)
   const [photos, setPhotos] = useState<WallPhoto[]>([])
@@ -29,6 +41,8 @@ export default function PhotosPage() {
   const [myPhoto, setMyPhoto] = useState('')
 
   const cursor = useRef<string | null>(null)
+  const seed = useRef<string | null>(null) // el muro sale mezclado, distinto cada vez que se entra
+  const openedAt = useRef<string | null>(null) // hora del servidor al entrar: lo posterior es nuevo
   const loading = useRef(false)
   const sentinel = useRef<HTMLDivElement>(null)
   const actions = usePostActions(photos, setPhotos)
@@ -37,16 +51,18 @@ export default function PhotosPage() {
     if (loading.current) return
     loading.current = true
     try {
-      const qs = new URLSearchParams({ limit: String(PAGE) })
-      if (cursor.current) qs.set('before', cursor.current)
+      seed.current ??= newSeed()
+      const qs = new URLSearchParams({ limit: String(PAGE), seed: seed.current })
+      if (cursor.current) qs.set('after', cursor.current)
       const res = await authFetch(`/api/photos?${qs}`)
       if (!res.ok) throw new Error()
-      const { photos: page } = (await res.json()) as { photos: WallPhoto[] }
+      const { photos: page, next, now } = (await res.json()) as { photos: WallPhoto[]; next: string | null; now: string }
+      openedAt.current ??= now
       setPhotos((prev) => {
         const known = new Set(prev.map((p) => p.id))
         return [...prev, ...page.filter((p) => !known.has(p.id))]
       })
-      if (page.length > 0) cursor.current = page[page.length - 1].createdAt
+      if (next) cursor.current = next
       if (page.length < PAGE) setDone(true)
       setFailed(false)
     } catch {
@@ -58,7 +74,8 @@ export default function PhotosPage() {
     }
   }, [])
 
-  // Trae lo mas nuevo y actualiza contadores de lo que ya estaba (al volver a la app, al recibir un like)
+  // Suma arriba lo que se publico desde que se entro y actualiza contadores de lo que ya estaba (al volver a la app,
+  // al recibir un like). Lo anterior que todavia no salio no se agrega: va a aparecer en su lugar al bajar.
   const refreshTop = useCallback(async () => {
     try {
       const res = await authFetch(`/api/photos?limit=${PAGE}`)
@@ -67,16 +84,26 @@ export default function PhotosPage() {
       setPhotos((prev) => {
         const byId = new Map(fresh.map((p) => [p.id, p]))
         const known = new Set(prev.map((p) => p.id))
-        return [...fresh.filter((p) => !known.has(p.id)), ...prev.map((p) => byId.get(p.id) ?? p)]
+        const since = openedAt.current
+        return [...fresh.filter((p) => !known.has(p.id) && since !== null && p.createdAt > since), ...prev.map((p) => byId.get(p.id) ?? p)]
       })
     } catch {}
   }, [])
 
   const loadRings = useCallback(async () => {
-    try {
+    const stories = async () => {
       const res = await authFetch('/api/stories')
       if (res.ok) setRings((await res.json()).rings)
-    } catch {}
+    }
+    const people = async () => {
+      const res = await authFetch('/api/guests')
+      if (res.ok) setGuests((await res.json()).guests)
+    }
+    const prompts = async () => {
+      const res = await authFetch('/api/prompts')
+      if (res.ok) setPrompt(currentPrompt((await res.json()).prompts as PhotoPrompt[]))
+    }
+    await Promise.allSettled([stories(), people(), prompts()])
   }, [])
 
   useEffect(() => {
@@ -116,9 +143,21 @@ export default function PhotosPage() {
     return () => observer.disconnect()
   }, [done, loaded, loadMore, photos.length])
 
-  // Carrusel: "Tu historia" primero y despues los invitados con historias vigentes (las no vistas antes)
+  // Carrusel: "Tu historia", los invitados con historias vigentes (las no vistas antes) y despues todos los demas,
+  // para poder entrar a su perfil (primero los novios y despues los que estan en linea)
   const mine = rings.find((r) => r.authorId === actions.myId)
   const others = rings.filter((r) => r.authorId !== actions.myId)
+  const online = new Set(guests.filter((g) => g.online).map((g) => g.userId))
+  const withStory = new Set(rings.map((r) => r.authorId))
+  const couple = useWedding()?.couple
+  const withoutStory = coupleFirst(
+    guests.filter((g) => !withStory.has(g.userId)).sort((a, b) => Number(b.online) - Number(a.online)),
+    couple
+  )
+  const tag = (id: string) => {
+    const label = coupleLabelOf(couple, id)
+    return label ? ` (${label})` : ''
+  }
 
   const openStories = (authorId: string) => {
     const ordered = mine ? [mine, ...others] : others
@@ -183,18 +222,41 @@ export default function PhotosPage() {
                 <button
                   type="button"
                   onClick={() => openStories(r.authorId)}
-                  aria-label={`Ver la historia de ${r.name}`}
+                  aria-label={`Ver la historia de ${r.name}${tag(r.authorId)}`}
                   className="flex w-[68px] flex-col items-center gap-1"
                 >
-                  <StoryRing src={r.photo} size={64} seen={!r.hasUnseen} />
+                  <span className="relative block">
+                    <StoryRing src={r.photo} size={64} seen={!r.hasUnseen} />
+                    {online.has(r.authorId) && <OnlineDot size={16} />}
+                  </span>
                   <span className={`w-full truncate text-center text-xs ${r.hasUnseen ? '' : 'text-ig-muted'}`}>
                     {r.name}
                   </span>
+                  <CoupleBadge id={r.authorId} />
                 </button>
+              </li>
+            ))}
+            {withoutStory.map((g) => (
+              <li key={g.userId} className="shrink-0">
+                <Link
+                  href={`/photos/u/${g.userId}`}
+                  prefetch={false}
+                  aria-label={`Ver el perfil de ${g.name}${tag(g.userId)}`}
+                  className="flex w-[68px] flex-col items-center gap-1"
+                >
+                  <span className="relative block">
+                    <StoryRing src={g.photo} size={64} ring={false} lazy />
+                    {g.online && <OnlineDot size={16} />}
+                  </span>
+                  <span className="w-full truncate text-center text-xs">{g.name}</span>
+                  <CoupleBadge id={g.userId} />
+                </Link>
               </li>
             ))}
           </ul>
         )}
+
+        {prompt && <PromptBanner prompt={prompt} />}
 
         {!loaded && (
           <div className="space-y-6 px-3 pt-2" aria-hidden>

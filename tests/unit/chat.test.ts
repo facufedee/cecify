@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isNearBottom, laterOf, mergeMessages, olderCursor, seenMessageId } from '@/lib/chat'
+import { insertAt, isNearBottom, isSeen, laterOf, mergeMessages, messagePreview, olderCursor, seenMessageId } from '@/lib/chat'
 
 const msg = (id: string, from: string, at: string, pending = false) => ({ id, fromUserId: from, createdAt: at, pending })
 
@@ -64,5 +64,27 @@ describe('laterOf e isNearBottom', () => {
     expect(isNearBottom({ scrollHeight: 1000, scrollTop: 500, clientHeight: 400 })).toBe(true) // faltan 100
     expect(isNearBottom({ scrollHeight: 1000, scrollTop: 300, clientHeight: 400 })).toBe(false) // faltan 300
     expect(isNearBottom({ scrollHeight: 300, scrollTop: 0, clientHeight: 400 })).toBe(true) // todo entra
+  })
+})
+
+describe('leido, vista previa y emojis', () => {
+  it('isSeen: leido solo hasta la marca, y nunca lo que se esta enviando', () => {
+    const m = msg('1', 'yo', '2026-01-01T10:00:00.000Z')
+    expect(isSeen(m, null)).toBe(false)
+    expect(isSeen(m, '2026-01-01T09:59:00.000Z')).toBe(false)
+    expect(isSeen(m, '2026-01-01T10:00:00.000Z')).toBe(true)
+    expect(isSeen({ ...m, pending: true }, '2026-01-01T11:00:00.000Z')).toBe(false)
+  })
+
+  it('messagePreview: una foto sin texto igual dice algo', () => {
+    expect(messagePreview({ content: 'hola' })).toBe('hola')
+    expect(messagePreview({ content: '', imageUrl: '/f.jpg' })).toBe('📷 Foto')
+    expect(messagePreview({ content: 'mirá', imageUrl: '/f.jpg' })).toBe('📷 mirá')
+  })
+
+  it('insertAt: mete el emoji donde esta el cursor, reemplaza lo elegido y respeta el maximo', () => {
+    expect(insertAt('hola mundo', '🎉', 4, 4, 100)).toEqual({ text: 'hola🎉 mundo', caret: 6 })
+    expect(insertAt('hola mundo', '🎉', 5, 10, 100)).toEqual({ text: 'hola 🎉', caret: 7 })
+    expect(insertAt('hola', '🎉', 4, 4, 5)).toBeNull()
   })
 })

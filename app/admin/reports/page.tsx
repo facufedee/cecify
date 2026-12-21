@@ -50,7 +50,12 @@ function Evidence({ report }: { report: AdminReport }) {
         </p>
       )
     }
-    const messages = (Array.isArray(ctx.messages) ? ctx.messages : []) as { from: string; content: string; at: string }[]
+    const messages = (Array.isArray(ctx.messages) ? ctx.messages : []) as {
+      from: string
+      content: string
+      imageUrl?: string | null
+      at: string
+    }[]
     return (
       <ul className="max-h-64 space-y-1.5 overflow-y-auto rounded-lg bg-neutral-50 p-3" aria-label="Últimos mensajes">
         {messages.length === 0 && <li className="text-sm text-neutral-500">Sin mensajes.</li>}
@@ -65,6 +70,10 @@ function Evidence({ report }: { report: AdminReport }) {
                 {m.from === 'reportado' ? report.reported.name : 'Quien reportó'}
               </span>
               {m.content}
+              {m.imageUrl && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={m.imageUrl} alt="Foto enviada en el chat" loading="lazy" className="mt-1 max-h-48 rounded-lg object-contain" />
+              )}
             </span>
           </li>
         ))}

@@ -3,6 +3,7 @@
 import { useImperativeHandle, useRef, useState, type Ref } from 'react'
 import { animate, motion, useMotionValue, useReducedMotion, useTransform } from 'framer-motion'
 import { Info } from 'lucide-react'
+import CoupleBadge from '@/components/wedding/CoupleBadge'
 import { LOOKING_FOR_LABELS, type DiscoverProfile } from '@/lib/profile-schema'
 import { useSideLabels } from '@/lib/wedding-client'
 
@@ -99,7 +100,7 @@ export default function SwipeCard({ profile, interactive, onSwipe, onInfo, handl
 
       <div className="pointer-events-none absolute inset-x-0 bottom-0 p-5 text-white">
         <h2 className="text-2xl font-semibold">
-          {profile.name}, {profile.age}
+          {profile.name}, {profile.age} <CoupleBadge id={profile.id} />
         </h2>
         {(profile.side || profile.lookingFor.length > 0) && (
           <p className="mt-0.5 text-xs font-medium text-white/80">

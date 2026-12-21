@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import { Flag, Heart, Loader2, X } from 'lucide-react'
 import StoryRing from '@/components/wall/StoryRing'
+import CoupleBadge from '@/components/wedding/CoupleBadge'
 import { authFetch } from '@/lib/client-auth'
 import { formatShortAgo } from '@/lib/format'
 import type { WallComment, WallPhoto } from '@/lib/db'
@@ -30,6 +31,7 @@ function CommentRow({
       <div className="min-w-0 flex-1 text-sm">
         <p className="break-words">
           <span className="mr-1.5 font-semibold">{c.authorName}</span>
+          <CoupleBadge id={c.authorId} className="mr-1.5" />
           {c.replyToName && <span className="mr-1 text-ig-link">@{c.replyToName}</span>}
           {c.body}
         </p>
@@ -201,6 +203,7 @@ export default function CommentsSheet({
               <StoryRing src={photo.authorPhoto} size={34} ring={false} />
               <p className="text-sm">
                 <span className="mr-1.5 font-semibold">{photo.authorName}</span>
+                <CoupleBadge id={photo.authorId} className="mr-1.5" />
                 {photo.caption}
                 <span className="mt-0.5 block text-xs text-ig-muted">{formatShortAgo(photo.createdAt)}</span>
               </p>

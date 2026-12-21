@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { ArrowLeft, Bell, Loader2 } from 'lucide-react'
 import { REALTIME_EVENTS, useRealtime } from '@/components/app/RealtimeProvider'
 import StoryRing from '@/components/wall/StoryRing'
+import CoupleBadge from '@/components/wedding/CoupleBadge'
 import { authFetch } from '@/lib/client-auth'
 import { formatShortAgo } from '@/lib/format'
 import { notificationHref, notificationText } from '@/lib/notification-text'
@@ -103,7 +104,7 @@ export default function NotificationsPage() {
                       <StoryRing src={n.actorPhoto} size={44} ring={false} />
                       <p className="min-w-0 flex-1 break-words text-sm">
                         <span className="line-clamp-3">
-                          {before} <span className="font-semibold">{name}</span> {after}
+                          {before} <span className="font-semibold">{name}</span> <CoupleBadge id={n.actorId} /> {after}
                         </span>
                         <span className="text-xs text-ig-muted">{formatShortAgo(n.createdAt)}</span>
                       </p>

@@ -4,13 +4,36 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } f
 import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
 import { AnimatePresence } from 'framer-motion'
-import { ArrowLeft, AtSign, Loader2, MessageCircle, MoreVertical, Send } from 'lucide-react'
+import { ArrowLeft, AtSign, Loader2, MessageCircle, ImagePlus, MoreVertical, Send, Smile, SmilePlus, X } from 'lucide-react'
+import EmojiPicker from '@/components/chat/EmojiPicker'
+import MessageMenu from '@/components/chat/MessageMenu'
+import OnlineDot from '@/components/chat/OnlineDot'
+import ReadTicks from '@/components/chat/ReadTicks'
+import ReplyQuote from '@/components/chat/ReplyQuote'
+import { useLongPress } from '@/components/chat/useLongPress'
+import PhotoEditor from '@/components/photo/PhotoEditor'
 import ActionSheet from '@/components/wall/ActionSheet'
+import PhotoZoom from '@/components/wall/PhotoZoom'
 import StoryRing from '@/components/wall/StoryRing'
 import { useSafety } from '@/components/safety/useSafety'
 import { REALTIME_EVENTS, useRealtime } from '@/components/app/RealtimeProvider'
+import CoupleBadge from '@/components/wedding/CoupleBadge'
 import { authFetch, getSessionUserId } from '@/lib/client-auth'
-import { isNearBottom, laterOf, mergeMessages, olderCursor, seenMessageId } from '@/lib/chat'
+import {
+  applyReaction,
+  groupReactions,
+  insertAt,
+  isNearBottom,
+  isSeen,
+  laterOf,
+  mergeMessages,
+  messagePreview,
+  olderCursor,
+  seenMessageId,
+  type Reaction,
+  type ReplyPreview,
+} from '@/lib/chat'
+import { POST_ASPECTS, uploadPhoto } from '@/lib/client-photo'
 import { formatClock, formatDayLabel } from '@/lib/format'
 import { getSocket } from '@/lib/socket'
 import type { ChatMessage, Conversation } from '@/lib/db'
@@ -22,17 +45,32 @@ const TYPING_RESEND_MS = 2500
 const TYPING_TTL_MS = 5000
 const POLL_CONNECTED_MS = 20_000
 const POLL_FALLBACK_MS = 4_000
-const ICEBREAKERS = ['¡Hola! 👋', '¿Qué tal la fiesta?', '¿Ya bailaste hoy? 💃']
+const HINT_KEY = 'lovify_chat_hint' // ya sabe que puede mantener apretado un mensaje
 
 // Fuera del componente: son valores efimeros del mensaje optimista, no parte del render
-const tempMessage = (conversationId: string, fromUserId: string, content: string): Msg => ({
+const tempMessage = (
+  conversationId: string,
+  fromUserId: string,
+  content: string,
+  replyTo: ReplyPreview | null,
+  imageUrl: string | null = null
+): Msg => ({
   id: `tmp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
   conversationId,
   fromUserId,
   content,
+  imageUrl,
+  replyTo,
   createdAt: new Date().toISOString(),
   pending: true,
 })
+
+// Con la misma lista no se vuelve a dibujar (ni se mueve el scroll)
+const sameReactions = (a: Reaction[], b: Reaction[]) => {
+  const key = (r: Reaction) => `${r.messageId}${r.userId}${r.emoji}`
+  const keys = new Set(a.map(key))
+  return a.length === b.length && b.every((r) => keys.has(key(r)))
+}
 
 // Al acercarse tanto al principio de la lista se piden los mensajes anteriores
 const LOAD_OLDER_AT_PX = 80
@@ -53,7 +91,7 @@ export default function ChatPage() {
   const [menu, setMenu] = useState(false)
   const [hasMore, setHasMore] = useState(false) // puede haber mensajes anteriores sin cargar
   const [loadingOlder, setLoadingOlder] = useState(false)
-  // Hasta cuando leyo la otra persona lo que envie (para el "Visto")
+  // Hasta cuando leyo la otra persona lo que envie (para el "Leído")
   const [readUpTo, setReadUpTo] = useState<string | null>(null)
   // Texto que anuncia el lector de pantalla cuando llega un mensaje de la otra persona
   const [announcement, setAnnouncement] = useState('')
@@ -63,10 +101,27 @@ export default function ChatPage() {
     onUnmatched: () => router.replace('/matches'),
   })
 
+  const [emojis, setEmojis] = useState(false)
+  const [editing, setEditing] = useState<File | null>(null) // foto que se esta encuadrando
+  const [zoomed, setZoomed] = useState<Msg | null>(null) // foto abierta en grande
+  const [reactions, setReactions] = useState<Reaction[]>([])
+  const reactionsChanged = useRef(0) // para no pisar una reaccion recien puesta con una consulta que salio antes
+  const [selected, setSelected] = useState<Msg | null>(null) // mensaje con el menu abierto
+  const [replyTo, setReplyTo] = useState<ReplyPreview | null>(null)
+  const [icebreakers, setIcebreakers] = useState<string[]>([])
+  const [hint, setHint] = useState(() => {
+    try {
+      return typeof window !== 'undefined' && !localStorage.getItem(HINT_KEY)
+    } catch {
+      return false
+    }
+  })
+
   const myId = getSessionUserId()
   const otherName = useRef('Nuevo mensaje')
   const scrollRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const caret = useRef<[number, number] | null>(null) // donde va el emoji (el campo pierde el foco al abrir el panel)
   const stickToBottom = useRef(true) // false si la persona subio a mirar mensajes viejos
   const heightBeforeOlder = useRef<number | null>(null) // para no perder el lugar al sumar mensajes arriba
   const lastAt = useRef<string | null>(null)
@@ -97,6 +152,8 @@ export default function ChatPage() {
         setMessages(data.messages)
         setHasMore(data.messages.length >= data.pageSize)
         setReadUpTo(data.readUpTo)
+        setReactions(data.reactions)
+        setIcebreakers(data.icebreakers)
         markRead()
       })
       .catch(() => !cancelled && setError('No se pudo cargar la conversación'))
@@ -121,7 +178,7 @@ export default function ChatPage() {
       return
     }
     if (stickToBottom.current) el.scrollTop = el.scrollHeight
-  }, [messages, typing, loading])
+  }, [messages, typing, loading, emojis, reactions, replyTo])
 
   // Al abrir o cerrar el teclado cambia el alto: si se estaba al final de la charla, se queda al final
   useEffect(() => {
@@ -167,7 +224,7 @@ export default function ChatPage() {
       const fromOther = incoming.filter((m) => m.fromUserId !== myId)
       if (fromOther.length > 0) {
         markRead()
-        setAnnouncement(`${otherName.current}: ${fromOther[fromOther.length - 1].content}`)
+        setAnnouncement(`${otherName.current}: ${messagePreview(fromOther[fromOther.length - 1])}`)
       }
     },
     [markRead, myId]
@@ -190,8 +247,17 @@ export default function ChatPage() {
       if (d.typing) typingTtl.current = setTimeout(() => setTyping(false), TYPING_TTL_MS)
     }
     const onRead = (e: Event) => {
-      const d = (e as CustomEvent<{ conversationId: string; readUpTo: string }>).detail
-      if (d.conversationId === id) setReadUpTo((prev) => laterOf(prev, d.readUpTo))
+      const d = (
+        e as CustomEvent<{ conversationId: string; readUpTo: string | null; reaction?: Omit<Reaction, 'emoji'> & { emoji: string | null } }>
+      ).detail
+      if (d.conversationId !== id) return
+      setReadUpTo((prev) => laterOf(prev, d.readUpTo))
+      const { reaction } = d
+      if (reaction) {
+        reactionsChanged.current++
+        setReactions((prev) => applyReaction(prev, reaction))
+        if (reaction.emoji) setAnnouncement(`${otherName.current} reaccionó ${reaction.emoji} a un mensaje`)
+      }
     }
     window.addEventListener(REALTIME_EVENTS.message, onMessage)
     window.addEventListener(REALTIME_EVENTS.typing, onTyping)
@@ -208,11 +274,14 @@ export default function ChatPage() {
     const poll = setInterval(async () => {
       try {
         const after = lastAt.current
+        const changes = reactionsChanged.current
         const res = await authFetch(`/api/messages/${id}${after ? `?after=${encodeURIComponent(after)}` : ''}`)
         if (res.ok) {
           const data = await res.json()
           receive(data.messages)
-          setReadUpTo((prev) => laterOf(prev, data.readUpTo)) // el "Visto" tambien llega por polling
+          setConv(data.conversation) // si la otra persona esta en linea
+          setReadUpTo((prev) => laterOf(prev, data.readUpTo)) // el "Leído" tambien llega por polling
+          if (changes === reactionsChanged.current) setReactions((prev) => (sameReactions(prev, data.reactions) ? prev : data.reactions))
         }
       } catch {}
     }, connected ? POLL_CONNECTED_MS : POLL_FALLBACK_MS)
@@ -239,6 +308,113 @@ export default function ChatPage() {
     }, 3000)
   }
 
+  const pickEmoji = (emoji: string) => {
+    const [start, end] = caret.current ?? [text.length, text.length]
+    const next = insertAt(text, emoji, start, end, MAX_LENGTH)
+    if (!next) return
+    caret.current = [next.caret, next.caret]
+    setText(next.text)
+  }
+
+  const saveCaret = () => {
+    const el = inputRef.current
+    if (el) caret.current = [el.selectionStart ?? el.value.length, el.selectionEnd ?? el.value.length]
+  }
+
+  const dismissHint = useCallback(() => {
+    setHint(false)
+    try {
+      localStorage.setItem(HINT_KEY, '1')
+    } catch {}
+  }, [])
+
+  const openMenu = useCallback(
+    (m: Msg) => {
+      if (m.pending) return
+      dismissHint()
+      inputRef.current?.blur()
+      setSelected(m)
+    },
+    [dismissHint]
+  )
+  const press = useLongPress(openMenu)
+
+  // Al elegir a que responder, directo a escribir
+  useEffect(() => {
+    if (replyTo) inputRef.current?.focus()
+  }, [replyTo])
+
+  const react = async (m: Msg, emoji: string | null) => {
+    setSelected(null)
+    if (!myId) return
+    const before = reactions.find((r) => r.messageId === m.id && r.userId === myId)?.emoji ?? null
+    const put = (value: string | null) => {
+      reactionsChanged.current++
+      setReactions((prev) => applyReaction(prev, { messageId: m.id, userId: myId, emoji: value }))
+    }
+    put(emoji)
+    setError(null)
+    try {
+      const res = await authFetch('/api/messages/react', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messageId: m.id, emoji }),
+      })
+      if (!res.ok) throw new Error()
+      reactionsChanged.current++ // lo que se consulto antes de guardarla ya es viejo
+    } catch {
+      put(before)
+      setError('No se pudo guardar la reacción')
+    }
+  }
+
+  const copy = async (m: Msg) => {
+    setSelected(null)
+    try {
+      await navigator.clipboard.writeText(m.content)
+      setAnnouncement('Texto copiado')
+    } catch {
+      setError('No se pudo copiar el texto')
+    }
+  }
+
+  // Tocar la cita lleva al mensaje original, si esta cargado
+  const goTo = (messageId: string) => document.getElementById(`m-${messageId}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+
+  const deliver = async (body: { content: string; imageUrl?: string; replyTo?: string }): Promise<Msg> => {
+    const res = await authFetch('/api/messages/send', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ conversationId: id, ...body }),
+    })
+    const data = await res.json()
+    if (!res.ok) throw new Error(data.error ?? 'No se pudo enviar el mensaje')
+    return data.message
+  }
+
+  // La foto se ve enseguida (la del celular) mientras se sube; lo que se estaba escribiendo queda en el campo
+  const sendPhoto = async (blob: Blob) => {
+    setEditing(null)
+    if (!myId) return
+    setError(null)
+    stickToBottom.current = true
+    const preview = URL.createObjectURL(blob)
+    const reply = replyTo
+    setReplyTo(null)
+    const temp = tempMessage(id, myId, '', reply, preview)
+    setMessages((prev) => [...prev, temp])
+    try {
+      const message = await deliver({ content: '', imageUrl: await uploadPhoto(blob, 'chat.jpg'), replyTo: reply?.id })
+      setMessages((prev) => mergeMessages(prev.filter((m) => m.id !== temp.id), [message]))
+    } catch (e) {
+      setMessages((prev) => prev.filter((m) => m.id !== temp.id))
+      setReplyTo(reply)
+      setError(e instanceof Error ? e.message : 'No se pudo enviar la foto')
+    } finally {
+      URL.revokeObjectURL(preview)
+    }
+  }
+
   const send = async (raw: string) => {
     const content = raw.trim()
     if (!content || !myId) return
@@ -248,24 +424,22 @@ export default function ChatPage() {
     emitTyping(false)
     setError(null)
     setText('')
+    caret.current = null
 
     stickToBottom.current = true // al enviar se baja al final aunque se estuviera leyendo arriba
-    const temp = tempMessage(id, myId, content)
+    const reply = replyTo
+    setReplyTo(null)
+    const temp = tempMessage(id, myId, content, reply)
     const tempId = temp.id
     setMessages((prev) => [...prev, temp])
 
     try {
-      const res = await authFetch('/api/messages/send', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ conversationId: id, content }),
-      })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error ?? 'No se pudo enviar el mensaje')
-      setMessages((prev) => mergeMessages(prev.filter((m) => m.id !== tempId), [data.message]))
+      const message = await deliver({ content, replyTo: reply?.id })
+      setMessages((prev) => mergeMessages(prev.filter((m) => m.id !== tempId), [message]))
     } catch (e) {
       setMessages((prev) => prev.filter((m) => m.id !== tempId))
       setText(content)
+      setReplyTo(reply)
       setError(e instanceof Error ? e.message : 'No se pudo enviar el mensaje')
     }
   }
@@ -304,16 +478,20 @@ export default function ChatPage() {
         >
           <ArrowLeft size={18} />
         </button>
-        <Link href={`/photos/u/${conv.other.userId}`} aria-label={`Ver el perfil de ${conv.other.name}`} className="shrink-0 rounded-full">
+        <Link href={`/photos/u/${conv.other.userId}`} aria-label={`Ver el perfil de ${conv.other.name}`} className="relative shrink-0 rounded-full">
           <StoryRing src={conv.other.photo} size={40} ring={false} />
+          {conv.other.online && <OnlineDot size={13} />}
         </Link>
         <div className="min-w-[5rem] flex-1">
-          <h1 className="truncate font-semibold leading-tight">
-            {conv.other.name}
-            {conv.other.age > 0 && <span className="font-normal text-neutral-500">, {conv.other.age}</span>}
-          </h1>
-          <p className={`h-4 text-xs ${typing ? 'text-brand' : 'text-transparent'}`} aria-live="polite">
-            {typing ? 'escribiendo…' : '.'}
+          <div className="flex items-center gap-1.5">
+            <h1 className="truncate font-semibold leading-tight">
+              {conv.other.name}
+              {conv.other.age > 0 && <span className="font-normal text-neutral-500">, {conv.other.age}</span>}
+            </h1>
+            <CoupleBadge id={conv.other.userId} />
+          </div>
+          <p className="h-4 text-xs text-brand" aria-live="polite">
+            {typing ? 'escribiendo…' : conv.other.online ? 'En línea' : ''}
           </p>
         </div>
         {hasContact && (
@@ -373,14 +551,14 @@ export default function ChatPage() {
           <div className="flex h-full flex-col items-center justify-center text-center">
             <StoryRing src={conv.other.photo} size={96} ring={false} />
             <p className="mt-4 text-lg font-semibold">{conv.matchId ? '¡Hicieron match!' : conv.other.name}</p>
-            <p className="mt-1 text-sm text-neutral-500">Rompé el hielo y escribile a {conv.other.name}.</p>
-            <div className="mt-4 flex flex-wrap justify-center gap-2">
-              {ICEBREAKERS.map((s) => (
+            <p className="mt-1 text-sm text-neutral-500">Rompé el hielo y escribile a {conv.other.name}. Tocá una para mandarla:</p>
+            <div className="mt-4 flex w-full max-w-xs flex-col gap-2">
+              {icebreakers.map((s) => (
                 <button
                   key={s}
                   type="button"
                   onClick={() => send(s)}
-                  className="rounded-full border border-brand px-3.5 py-1.5 text-sm text-brand"
+                  className="rounded-2xl border border-brand bg-white px-4 py-2.5 text-sm font-medium text-brand-dark active:bg-brand-soft"
                 >
                   {s}
                 </button>
@@ -404,6 +582,7 @@ export default function ChatPage() {
             )}
             {messages.map((m, i) => {
               const mine = m.fromUserId === myId
+              const reacted = groupReactions(reactions, m.id)
               const newDay = i === 0 || new Date(messages[i - 1].createdAt).toDateString() !== new Date(m.createdAt).toDateString()
               return (
                 <Fragment key={m.id}>
@@ -412,21 +591,78 @@ export default function ChatPage() {
                       {formatDayLabel(m.createdAt)}
                     </li>
                   )}
-                  <li className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
+                  <li id={`m-${m.id}`} className={`group flex items-center gap-1 ${mine ? 'flex-row-reverse' : ''} ${reacted.length > 0 ? 'pb-3.5' : ''}`}>
                     <div
-                      className={`max-w-[78%] rounded-2xl px-3.5 py-2 text-sm ${
+                      {...press(m)}
+                      className={`relative max-w-[78%] touch-pan-y select-none rounded-2xl px-3.5 py-2 text-sm [-webkit-touch-callout:none] ${
                         mine ? 'rounded-br-md bg-brand text-white shadow-sm' : 'rounded-bl-md bg-white text-neutral-800 shadow-sm ring-1 ring-black/5'
                       } ${m.pending ? 'opacity-60' : ''}`}
                     >
-                      <p className="whitespace-pre-wrap break-words">{m.content}</p>
-                      <p className={`mt-0.5 text-right text-[10px] ${mine ? 'text-white' : 'text-neutral-600'}`}>
+                      {m.replyTo && (
+                        <button
+                          type="button"
+                          onClick={() => goTo(m.replyTo!.id)}
+                          aria-label={`Responde a: ${messagePreview(m.replyTo)}`}
+                          className="-mx-1.5 mb-1.5 mt-0.5 block w-[calc(100%+0.75rem)]"
+                        >
+                          <ReplyQuote reply={m.replyTo} author={m.replyTo.fromUserId === myId ? 'Vos' : conv.other.name} onDark={mine} />
+                        </button>
+                      )}
+                      {m.imageUrl && (
+                        <button
+                          type="button"
+                          onClick={() => setZoomed(m)}
+                          disabled={m.pending}
+                          aria-label={mine ? 'Agrandar la foto que enviaste' : `Agrandar la foto de ${conv.other.name}`}
+                          className="-mx-2 -mt-0.5 mb-1 block overflow-hidden rounded-xl"
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={m.imageUrl}
+                            alt=""
+                            // Recien al cargar se sabe cuanto mide: si se estaba al final, se sigue al final
+                            onLoad={() => {
+                              const el = scrollRef.current
+                              if (el && stickToBottom.current) el.scrollTop = el.scrollHeight
+                            }}
+                            className="max-h-72 min-h-24 w-full min-w-32 object-cover"
+                          />
+                        </button>
+                      )}
+                      {m.content && <p className="whitespace-pre-wrap break-words">{m.content}</p>}
+                      <p className={`mt-0.5 flex items-center justify-end gap-1 text-[10px] ${mine ? 'text-white' : 'text-neutral-600'}`}>
                         {m.pending ? 'enviando…' : formatClock(m.createdAt)}
+                        {mine && !m.pending && <ReadTicks read={isSeen(m, readUpTo)} />}
                       </p>
+                      {reacted.length > 0 && (
+                        <span
+                          className={`absolute -bottom-3.5 flex items-center gap-1 rounded-full bg-white px-1.5 py-0.5 text-sm leading-none text-neutral-700 shadow ring-1 ring-black/10 ${mine ? 'right-2' : 'left-2'}`}
+                        >
+                          <span className="sr-only">Reacciones: </span>
+                          {reacted.map((r) => (
+                            <span key={r.emoji}>
+                              {r.emoji}
+                              {r.count > 1 && <span className="ml-0.5 text-xs font-semibold">{r.count}</span>}
+                            </span>
+                          ))}
+                        </span>
+                      )}
                     </div>
+                    {/* En la computadora aparece al pasar el mouse; con teclado o lector de pantalla, al llegar con el foco */}
+                    {!m.pending && (
+                      <button
+                        type="button"
+                        aria-label={`Reaccionar o responder: ${messagePreview(m)}`}
+                        onClick={() => openMenu(m)}
+                        className="pointer-events-none flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-neutral-600 opacity-0 shadow focus-visible:pointer-events-auto focus-visible:opacity-100 [@media(hover:hover)]:group-hover:pointer-events-auto [@media(hover:hover)]:group-hover:opacity-100"
+                      >
+                        <SmilePlus size={17} />
+                      </button>
+                    )}
                   </li>
                   {m.id === seenId && (
-                    <li className="pr-1 text-right text-[11px] text-neutral-500" aria-label="Mensaje visto">
-                      Visto
+                    <li className="pr-1 text-right text-xs font-medium text-neutral-600">
+                      Leído
                     </li>
                   )}
                 </Fragment>
@@ -453,19 +689,72 @@ export default function ChatPage() {
         </p>
       )}
 
+      {hint && messages.length > 0 && (
+        <p className="flex items-center gap-2 bg-brand-soft px-4 py-2 text-xs text-brand-dark">
+          <span className="flex-1">Mantené apretado un mensaje para reaccionar o responder.</span>
+          <button type="button" onClick={dismissHint} className="tap relative font-semibold">
+            Entendido
+          </button>
+        </p>
+      )}
+
+      {replyTo && (
+        <div className="flex items-center gap-2 border-t border-neutral-100 px-3 pt-2">
+          <div className="min-w-0 flex-1">
+            <ReplyQuote reply={replyTo} author={replyTo.fromUserId === myId ? 'Vos' : conv.other.name} />
+          </div>
+          <button type="button" onClick={() => setReplyTo(null)} aria-label="Cancelar la respuesta" className="tap relative p-1.5 text-neutral-600">
+            <X size={18} />
+          </button>
+        </div>
+      )}
+
       <form
         onSubmit={(e) => {
           e.preventDefault()
           void send(text)
-          // El teclado queda abierto para seguir escribiendo (como en cualquier app de chat)
-          inputRef.current?.focus()
+          // El teclado queda abierto para seguir escribiendo (como en cualquier app de chat), salvo con los emojis abiertos
+          if (!emojis) inputRef.current?.focus()
         }}
-        className="flex items-center gap-2 border-t border-neutral-100 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3"
+        className="flex items-center gap-1.5 border-t border-neutral-100 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3"
       >
+        <label className="flex h-11 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-neutral-600 focus-within:ring-2 focus-within:ring-ig-link">
+          <ImagePlus size={22} aria-hidden />
+          <span className="sr-only">Enviar una foto</span>
+          <input
+            type="file"
+            accept="image/*"
+            className="sr-only"
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              e.target.value = '' // para poder elegir la misma otra vez
+              if (file) setEditing(file)
+            }}
+          />
+        </label>
+        <button
+          type="button"
+          aria-label="Emojis"
+          aria-expanded={emojis}
+          onClick={() => {
+            // Con el panel abierto el teclado se va: los dos juntos no entran en el celular
+            if (!emojis) inputRef.current?.blur()
+            setEmojis(!emojis)
+          }}
+          className={`flex h-11 w-9 shrink-0 items-center justify-center rounded-full ${emojis ? 'text-brand' : 'text-neutral-600'}`}
+        >
+          <Smile size={23} />
+        </button>
         <input
           ref={inputRef}
           value={text}
-          onChange={(e) => onInput(e.target.value)}
+          onChange={(e) => {
+            onInput(e.target.value)
+            saveCaret()
+          }}
+          onSelect={saveCaret}
+          onBlur={saveCaret}
+          onFocus={() => setEmojis(false)}
           // La tecla del teclado dice "enviar"; Enter manda sin la accion "ir" del teclado, que en Android lo cierra
           enterKeyHint="send"
           onKeyDown={(e) => {
@@ -490,9 +779,37 @@ export default function ChatPage() {
           <Send size={18} />
         </button>
       </form>
+      {emojis && <EmojiPicker onPick={pickEmoji} />}
 
+      {editing && (
+        <PhotoEditor
+          file={editing}
+          title="Enviar foto"
+          aspects={POST_ASPECTS}
+          minLongSide={600}
+          onCancel={() => setEditing(null)}
+          onDone={sendPhoto}
+        />
+      )}
+
+      {selected && (
+        <MessageMenu
+          message={selected}
+          mine={reactions.find((r) => r.messageId === selected.id && r.userId === myId)?.emoji ?? null}
+          onReact={(emoji) => void react(selected, emoji)}
+          onReply={() => {
+            setReplyTo({ id: selected.id, fromUserId: selected.fromUserId, content: selected.content, imageUrl: selected.imageUrl })
+            setSelected(null)
+          }}
+          onCopy={() => void copy(selected)}
+          onClose={() => setSelected(null)}
+        />
+      )}
       {safety.overlays}
       <AnimatePresence>
+        {zoomed?.imageUrl && (
+          <PhotoZoom key="photo" src={zoomed.imageUrl} name={conv.other.name} label="Foto del chat" onClose={() => setZoomed(null)} />
+        )}
         {menu && (
           <ActionSheet
             key="menu"

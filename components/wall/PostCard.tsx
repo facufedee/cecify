@@ -1,16 +1,19 @@
 'use client'
 
 import { useRef, useState } from 'react'
+import Link from 'next/link'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Heart, MessageCircle, MoreHorizontal } from 'lucide-react'
 import StoryRing from '@/components/wall/StoryRing'
 import { usePinchZoom } from '@/components/wall/usePinchZoom'
+import CoupleBadge from '@/components/wedding/CoupleBadge'
 import { formatShortAgo } from '@/lib/format'
 import type { WallPhoto } from '@/lib/db'
 
 type Props = {
   photo: WallPhoto
   priority?: boolean
+  hidePrompt?: boolean // dentro de la pagina de la consigna no hace falta repetirla
   onLike: (photo: WallPhoto) => void
   onOpenComments: (photo: WallPhoto) => void
   onOpenMenu: (photo: WallPhoto) => void
@@ -20,7 +23,7 @@ type Props = {
 const DOUBLE_TAP_MS = 300
 const CAPTION_CLAMP = 90
 
-export default function PostCard({ photo, priority = false, onLike, onOpenComments, onOpenMenu, onOpenAuthor }: Props) {
+export default function PostCard({ photo, priority = false, hidePrompt = false, onLike, onOpenComments, onOpenMenu, onOpenAuthor }: Props) {
   const [burst, setBurst] = useState(0)
   const [expanded, setExpanded] = useState(false)
   const [loaded, setLoaded] = useState(false)
@@ -58,6 +61,7 @@ export default function PostCard({ photo, priority = false, onLike, onOpenCommen
           >
             {photo.authorName}
           </button>
+          <CoupleBadge id={photo.authorId} className="self-center" />
           <span className="shrink-0 text-sm text-ig-muted">• {formatShortAgo(photo.createdAt)}</span>
         </div>
         <button type="button" onClick={() => onOpenMenu(photo)} aria-label="Más opciones" className="tap relative p-1">
@@ -140,6 +144,14 @@ export default function PostCard({ photo, priority = false, onLike, onOpenCommen
       </div>
 
       <div className="space-y-1 px-3 pt-2 text-sm">
+        {photo.prompt && !hidePrompt && (
+          <Link
+            href={`/photos/c/${photo.prompt.id}`}
+            className="mb-1 inline-block max-w-full truncate rounded-full bg-brand-soft px-3 py-1 text-xs font-semibold text-brand-dark"
+          >
+            📸 {photo.prompt.text}
+          </Link>
+        )}
         {photo.likesCount > 0 && <p className="font-semibold">{photo.likesCount} Me gusta</p>}
 
         {photo.caption && (
@@ -147,6 +159,7 @@ export default function PostCard({ photo, priority = false, onLike, onOpenCommen
             <button type="button" onClick={() => onOpenAuthor(photo.authorId)} className="mr-1.5 font-semibold">
               {photo.authorName}
             </button>
+            <CoupleBadge id={photo.authorId} compact className="mr-1.5" />
             {photo.caption}
             {long && !expanded && (
               <button type="button" onClick={() => setExpanded(true)} className="ml-1 text-ig-muted">

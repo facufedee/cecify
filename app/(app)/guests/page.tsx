@@ -3,9 +3,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { Loader2, MessageCircle, Search } from 'lucide-react'
+import OnlineDot from '@/components/chat/OnlineDot'
 import { useStartChat } from '@/components/guests/useStartChat'
+import CoupleBadge from '@/components/wedding/CoupleBadge'
 import { authFetch } from '@/lib/client-auth'
 import { filterGuests, filterLabels, SIDE_FILTERS, type GuestCard, type SideFilter } from '@/lib/guest-directory'
+import { coupleFirst } from '@/lib/couple'
 import { useWedding } from '@/lib/wedding-client'
 
 export default function GuestsPage() {
@@ -39,7 +42,11 @@ export default function GuestsPage() {
   }, [load])
 
   const labels = useMemo(() => filterLabels(wedding), [wedding])
-  const shown = useMemo(() => filterGuests(guests ?? [], filter, query), [guests, filter, query])
+  // Los novios primero, siempre
+  const shown = useMemo(
+    () => coupleFirst(filterGuests(guests ?? [], filter, query), wedding?.couple),
+    [guests, filter, query, wedding]
+  )
 
   if (guests === null) {
     return (
@@ -108,8 +115,12 @@ export default function GuestsPage() {
             {shown.map((g) => (
               <li key={g.userId} className="flex min-w-0 flex-col gap-1.5">
                 <Link href={`/photos/u/${g.userId}`} className="flex flex-col gap-1.5">
-                  <GuestPhoto src={g.photo} name={g.name} />
+                  <span className="relative block">
+                    <GuestPhoto src={g.photo} name={g.name} />
+                    {g.online && <OnlineDot size={18} />}
+                  </span>
                   <span className="truncate text-center text-sm font-medium">{g.name}</span>
+                  <CoupleBadge id={g.userId} className="self-center" />
                 </Link>
                 <button
                   type="button"

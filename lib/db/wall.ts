@@ -13,6 +13,7 @@ export type WallPhoto = {
   commentsCount: number
   likedByMe: boolean
   createdAt: string
+  prompt: { id: string; text: string } | null // la consigna a la que responde
 }
 
 type WallPhotoRow = {
@@ -26,6 +27,8 @@ type WallPhotoRow = {
   comments_count: number
   liked_by_me: boolean
   created_at: string | Date
+  prompt_id: string | null
+  prompt_body: string | null
 }
 
 const toWallPhoto = (r: WallPhotoRow): WallPhoto => ({
@@ -39,11 +42,12 @@ const toWallPhoto = (r: WallPhotoRow): WallPhoto => ({
   commentsCount: r.comments_count,
   likedByMe: r.liked_by_me,
   createdAt: iso(r.created_at),
+  prompt: r.prompt_id ? { id: r.prompt_id, text: r.prompt_body ?? '' } : null,
 })
 
 export const listPhotos = async (
   userId: string,
-  opts: { before?: string; author?: string; photo?: string; limit?: number } = {}
+  opts: { before?: string; author?: string; photo?: string; prompt?: string; limit?: number } = {}
 ): Promise<WallPhoto[]> => {
   const rows = await callFn<WallPhotoRow>('list_photos', {
     p_user: userId,
@@ -51,15 +55,28 @@ export const listPhotos = async (
     p_author: opts.author ?? null,
     p_limit: opts.limit ?? 12,
     p_photo: opts.photo ?? null,
+    p_prompt: opts.prompt ?? null,
   })
   return rows.map(toWallPhoto)
 }
 
-export const createPhoto = async (userId: string, url: string, caption: string) => {
+// El muro mezclado: cada `seed` da un orden distinto y estable. `next` = desde donde pedir la pagina siguiente.
+export const listShuffledPhotos = async (userId: string, seed: string, opts: { after?: string; limit?: number } = {}) => {
+  const rows = await callFn<WallPhotoRow & { sort_key: string }>('list_photos_shuffled', {
+    p_user: userId,
+    p_seed: seed,
+    p_after: opts.after ?? null,
+    p_limit: opts.limit ?? 12,
+  })
+  return { photos: rows.map(toWallPhoto), next: rows.at(-1)?.sort_key ?? null }
+}
+
+export const createPhoto = async (userId: string, url: string, caption: string, promptId?: string) => {
   const [r] = await callFn<{ new_photo_id: string }>('create_photo', {
     p_user: userId,
     p_url: url,
     p_caption: caption,
+    p_prompt: promptId ?? null,
   })
   return (await listPhotos(userId, { photo: r.new_photo_id }))[0]
 }

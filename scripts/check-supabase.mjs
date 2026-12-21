@@ -73,6 +73,10 @@ const fnChecks = [
   ['guest_search', { p_query: 'chequeo', p_wedding_code: 'ZZZZZZ' }, 'login con nombre y PIN por casamiento'],
   ['registration_status', { p_wedding_code: 'ZZZZZZ' }, 'registro abierto o cerrado'],
   ['wedding_by_code', { p_code: 'ZZZZZZ' }, 'casamientos'],
+  ['touch_presence', { p_user: NIL }, 'en linea, fotos en el chat y muro al azar'],
+  ['bot_weddings', { p_wedding: NIL }, 'datos de la fiesta y bot'],
+  ['wedding_couple', { p_user: NIL }, 'insignia de los novios'],
+  ['list_photo_prompts', { p_user: NIL }, 'respuestas, reacciones y consignas'],
   ['wedding_of_user', { p_user_id: NIL }, 'casamiento de cada persona'],
 ]
 let schemaOk = true

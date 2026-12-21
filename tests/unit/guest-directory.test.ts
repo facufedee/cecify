@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { filterGuests, filterLabels, type GuestCard } from '@/lib/guest-directory'
 
-const guest = (name: string, side: GuestCard['side']): GuestCard => ({ userId: name, name, photo: '', side })
+const guest = (name: string, side: GuestCard['side']): GuestCard => ({ userId: name, name, photo: '', side, online: false })
 const GUESTS = [guest('Ana Pérez', 'bride'), guest('Bruno', 'groom'), guest('Caro', 'both'), guest('Dani', null)]
 const names = (list: GuestCard[]) => list.map((g) => g.name)
 

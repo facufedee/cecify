@@ -8,6 +8,7 @@ import StoryImage from '@/components/stories/StoryImage'
 import ActionSheet from '@/components/wall/ActionSheet'
 import StoryRing from '@/components/wall/StoryRing'
 import { useSafety } from '@/components/safety/useSafety'
+import CoupleBadge from '@/components/wedding/CoupleBadge'
 import { authFetch } from '@/lib/client-auth'
 import { formatShortAgo } from '@/lib/format'
 import type { Story, StoryAuthor, StoryReply, StoryViewerInfo } from '@/lib/db'
@@ -291,6 +292,7 @@ export default function StoryViewer({
         <div className="mt-3 flex items-center gap-2.5">
           <StoryRing src={author?.photo ?? ''} size={34} ring={false} />
           <span className="text-sm font-semibold drop-shadow">{isMine ? 'Tu historia' : author?.name}</span>
+          {!isMine && <CoupleBadge id={author?.authorId} />}
           {story && <span className="text-sm text-white/75">{formatShortAgo(story.createdAt)}</span>}
           <span className="flex-1" />
           {story && (
@@ -444,7 +446,7 @@ function ViewersSheet({
                 <li key={r.id} className="flex items-start gap-3 py-2">
                   <StoryRing src={r.fromPhoto} size={36} ring={false} />
                   <p className="min-w-0 flex-1 break-words text-sm">
-                    <span className="font-semibold">{r.fromName}</span> {r.content}
+                    <span className="font-semibold">{r.fromName}</span> <CoupleBadge id={r.fromId} /> {r.content}
                     <span className="ml-2 text-xs text-ig-muted">{formatShortAgo(r.createdAt)}</span>
                   </p>
                 </li>
@@ -465,7 +467,10 @@ function ViewersSheet({
           {viewers?.map((v) => (
             <li key={v.id} className="flex items-center gap-3 py-2">
               <StoryRing src={v.photo} size={40} ring={false} />
-              <span className="flex-1 text-sm font-semibold">{v.name}</span>
+              <span className="flex min-w-0 flex-1 items-center gap-1.5 text-sm font-semibold">
+                <span className="truncate">{v.name}</span>
+                <CoupleBadge id={v.id} />
+              </span>
               <span className="text-xs text-ig-muted">{formatShortAgo(v.viewedAt)}</span>
             </li>
           ))}

@@ -10,6 +10,7 @@ import {
   type ReportInput,
   userIdForProfile,
 } from '@/lib/db'
+import { messagePreview } from '@/lib/chat'
 import { rateLimit } from '@/lib/rate-limit'
 import { isUuid } from '@/lib/validators'
 
@@ -75,7 +76,8 @@ export async function POST(req: Request) {
         context = {
           messages: messages.map((m) => ({
             from: m.fromUserId === auth.userId ? 'quien reporta' : 'reportado',
-            content: m.content,
+            content: messagePreview(m),
+            imageUrl: m.imageUrl,
             at: m.createdAt,
           })),
         }

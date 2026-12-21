@@ -51,6 +51,12 @@ export const describeAction = (action: string, details: Record<string, unknown> 
       return 'borró un comentario'
     case 'story_delete':
       return 'borró una historia'
+    case 'party_update':
+      return `actualizó los datos de la fiesta (bot ${d.bot === true ? 'prendido' : 'apagado'})`
+    case 'prompt_delete':
+      return 'cerró una consigna de fotos'
+    case 'couple_update':
+      return 'cambió quiénes son los novios'
     default:
       return action
   }

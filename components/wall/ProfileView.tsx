@@ -15,6 +15,8 @@ import PhotoZoom from '@/components/wall/PhotoZoom'
 import PostCard from '@/components/wall/PostCard'
 import StoryRing from '@/components/wall/StoryRing'
 import { usePostActions } from '@/components/wall/usePostActions'
+import CoupleBadge from '@/components/wedding/CoupleBadge'
+import { BOT } from '@/lib/bot'
 import { authFetch, clearToken, getSessionUserId } from '@/lib/client-auth'
 import { disablePushQuietly } from '@/lib/push-client'
 import { isAdminRole } from '@/lib/roles'
@@ -120,7 +122,10 @@ export default function ProfileView({ userId }: { userId?: string }) {
             <ArrowLeft size={24} />
           </button>
         )}
-        <h1 className="flex-1 truncate text-base font-bold">{author.name}</h1>
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <h1 className="truncate text-base font-bold">{author.name}</h1>
+          <CoupleBadge id={userId ?? actions.myId} />
+        </div>
         {!isMe && (
           <button type="button" aria-label="Más opciones" onClick={() => setMenu(true)} className="tap relative p-1">
             <MoreHorizontal size={22} />
@@ -174,7 +179,8 @@ export default function ProfileView({ userId }: { userId?: string }) {
 
           {author.bio && <p className="mt-3 text-sm">{author.bio}</p>}
 
-          {!isMe && userId && (
+          {/* Al bot de la fiesta no se le escribe */}
+          {!isMe && userId && author.photo !== BOT.avatar && (
             <>
               <button
                 type="button"

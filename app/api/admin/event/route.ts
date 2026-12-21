@@ -1,8 +1,8 @@
 import { adminOnly, badRequest, serverError } from '@/lib/admin-api'
 import { adminGetEventAccess, adminSetEventAccess } from '@/lib/db'
 
-// El registro puede quedar habilitado como mucho una semana seguida (la fiesta dura una noche)
-const MAX_WINDOW_MS = 7 * 24 * 60 * 60 * 1000
+// El registro se puede dejar abierto desde que se mandan las invitaciones hasta la boda: como mucho un año
+const MAX_WINDOW_MS = 366 * 24 * 60 * 60 * 1000
 
 // Horario de registro del casamiento (event: null = todavia no se activo). event.key es el codigo del casamiento.
 export async function GET(req: Request) {
@@ -27,7 +27,7 @@ export async function PUT(req: Request) {
     return badRequest('Elegí desde y hasta cuándo funciona el QR')
   }
   if (closes <= opens) return badRequest('El cierre tiene que ser después de la apertura')
-  if (closes.getTime() - opens.getTime() > MAX_WINDOW_MS) return badRequest('Como máximo puede quedar abierto una semana')
+  if (closes.getTime() - opens.getTime() > MAX_WINDOW_MS) return badRequest('Como máximo puede quedar abierto un año')
 
   try {
     if (!(await adminSetEventAccess(actor.userId, opens.toISOString(), closes.toISOString()))) {
