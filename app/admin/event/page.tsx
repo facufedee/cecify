@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { ExternalLink, Printer } from 'lucide-react'
+import InviteShare from '@/components/admin/InviteShare'
 import Qr from '@/components/admin/Qr'
 import { Badge, btn, Card, ErrorNote, inputClass, Spinner, useToast } from '@/components/admin/ui'
 import { adminJson, errorMessage } from '@/lib/admin-client'
@@ -195,6 +196,8 @@ export default function AdminEventPage() {
             )}
           </div>
         </Card>
+
+        {url && <InviteShare url={url} names={wedding} />}
 
         <Card className="space-y-4 p-4">
             <h2 className="text-base font-semibold">Carteles con QR</h2>
