@@ -40,4 +40,32 @@ describe('GET /api/weddings/by-code', () => {
     vi.stubEnv('GUEST_SHARED_PIN', '')
     expect(await (await lookup('10.1.0.2')).json()).toMatchObject({ sharedPin: false })
   })
+  const fixed = (ip: string) =>
+    byCode(new Request('http://localhost/api/weddings/by-code', { headers: { 'x-forwarded-for': ip } }))
+
+  it('sin codigo y con WEDDING_CODE devuelve el casamiento fijo con su codigo', async () => {
+    vi.mocked(weddingByCode).mockResolvedValue({ id: 'w1', partnerA: 'Ana', partnerB: 'Beto', registrationOpen: true })
+    vi.stubEnv('WEDDING_CODE', 'abc-234')
+    const res = await fixed('10.2.0.1')
+    expect(res.status).toBe(200)
+    const body = await res.json()
+    expect(body).toMatchObject({ partnerA: 'Ana', code: 'ABC234', fixed: true })
+    expect(body).not.toHaveProperty('id')
+    expect(weddingByCode).toHaveBeenLastCalledWith('ABC234')
+  })
+
+  it('sin codigo y sin WEDDING_CODE (o mal escrito) pide el codigo', async () => {
+    vi.stubEnv('WEDDING_CODE', '')
+    expect((await fixed('10.2.0.2')).status).toBe(400)
+    vi.stubEnv('WEDDING_CODE', 'OOO111')
+    const res = await fixed('10.2.0.3')
+    expect(res.status).toBe(400)
+    expect(await res.json()).toMatchObject({ code: 'WEDDING_CODE' })
+  })
+
+  it('con codigo explicito no es el casamiento fijo', async () => {
+    vi.mocked(weddingByCode).mockResolvedValue({ id: 'w1', partnerA: 'Ana', partnerB: 'Beto', registrationOpen: true })
+    vi.stubEnv('WEDDING_CODE', 'CASA23')
+    expect(await (await lookup('10.2.0.4')).json()).toMatchObject({ code: 'ABC234', fixed: false })
+  })
 })

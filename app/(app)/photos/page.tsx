@@ -4,13 +4,13 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AnimatePresence } from 'framer-motion'
-import { Camera, Loader2, Plus, SquarePlus } from 'lucide-react'
+import { Bell, Camera, Loader2, Plus, SquarePlus } from 'lucide-react'
 import PostCard from '@/components/wall/PostCard'
 import ActionSheet from '@/components/wall/ActionSheet'
 import StoryRing from '@/components/wall/StoryRing'
 import StoryViewer from '@/components/stories/StoryViewer'
 import { usePostActions } from '@/components/wall/usePostActions'
-import { REALTIME_EVENTS } from '@/components/app/RealtimeProvider'
+import { REALTIME_EVENTS, useRealtime } from '@/components/app/RealtimeProvider'
 import { authFetch } from '@/lib/client-auth'
 import type { StoryAuthor, WallPhoto } from '@/lib/db'
 
@@ -18,6 +18,7 @@ const PAGE = 8
 
 export default function PhotosPage() {
   const router = useRouter()
+  const { newNotifications } = useRealtime()
   const [rings, setRings] = useState<StoryAuthor[]>([])
   const [storyQueue, setStoryQueue] = useState<StoryAuthor[] | null>(null)
   const [createMenu, setCreateMenu] = useState(false)
@@ -133,9 +134,26 @@ export default function PhotosPage() {
           <img src="/icons/logo-mark.png" alt="" className="h-7 w-7 object-contain" />
           <h1 className="text-2xl font-bold tracking-tight">Lovify</h1>
         </div>
-        <button type="button" onClick={() => setCreateMenu(true)} aria-label="Crear" className="tap relative">
-          <SquarePlus size={28} strokeWidth={1.75} />
-        </button>
+        <div className="flex items-center gap-5">
+          <Link
+            href="/photos/notifications"
+            aria-label={newNotifications > 0 ? `Notificaciones, ${newNotifications} nuevas` : 'Notificaciones'}
+            className="tap relative"
+          >
+            <Bell size={27} strokeWidth={1.75} />
+            {newNotifications > 0 && (
+              <span
+                aria-hidden
+                className="absolute -right-1.5 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white"
+              >
+                {newNotifications > 9 ? '9+' : newNotifications}
+              </span>
+            )}
+          </Link>
+          <button type="button" onClick={() => setCreateMenu(true)} aria-label="Crear" className="tap relative">
+            <SquarePlus size={28} strokeWidth={1.75} />
+          </button>
+        </div>
       </header>
 
       <div className="min-h-0 flex-1 overflow-y-auto">

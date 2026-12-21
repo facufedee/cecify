@@ -131,9 +131,12 @@ podría llamarla por REST salteándose el login. `tests/db/grants.test.ts` emula
   fallidos: al quinto traba 15 minutos). El PIN se guarda como hash scrypt (`lib/password.ts`).
 - **Organizadores:** cuentas en `admin_accounts`, creadas con `npm run create:admin -- usuario`. La contraseña nunca va
   en un archivo.
-- **La sesión** es un JWT (HS256, 12 h) con `userId`, `role`, `v` (versión de sesión) y `sa` (inicio). La app lo
-  renueva sola (`/api/auth/refresh`) hasta un tope de 72 h. Subir `users.session_version` invalida todos los tokens de
-  esa persona (cerrar sesiones, reiniciar PIN, eliminar).
+- **La sesión** es un JWT (HS256) con `userId`, `role`, `v` (versión de sesión) y `sa` (inicio). Los invitados quedan
+  logueados hasta 30 días (el token dura eso). Los organizadores tienen tokens de 12 h que la app renueva sola
+  (`/api/auth/refresh`) hasta un tope de 72 h (`tokenTtlFor`/`maxSessionFor` en `lib/auth.ts`). Subir
+  `users.session_version` invalida todos los tokens de esa persona (cerrar sesiones, reiniciar PIN, eliminar).
+  El servidor de sockets solo verifica la firma, así que un invitado revocado puede seguir recibiendo avisos en vivo
+  de sus chats hasta que venza su token.
 - **Roles:** `guest`, `admin`, `superadmin` (`lib/roles.ts`). El rol se lee **de la base en cada pedido**, no del
   token. Rutas de admin: `adminOnly(req)`; solo superadmin: `requireRole(req, ['superadmin'])`.
 - El token vive en `localStorage` (`lib/client-auth.ts`). Por eso importan los headers de seguridad

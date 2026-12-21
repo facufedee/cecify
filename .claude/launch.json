@@ -10,7 +10,7 @@
     {
       "name": "lovify-local",
       "runtimeExecutable": "cmd",
-      "runtimeArgs": ["/c", "set LOCAL_DB=1&& set WEDDING_SIGNUP_ENABLED=1&& npx next dev -p 3001"],
+      "runtimeArgs": ["/c", "set LOCAL_DB=1&& set WEDDING_SIGNUP_ENABLED=1&& set WEDDING_CODE=CASA23&& npx next dev -p 3001"],
       "port": 3001
     }
   ]

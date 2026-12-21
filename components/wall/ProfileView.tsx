@@ -1,14 +1,16 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AnimatePresence } from 'framer-motion'
 import { ArrowLeft, Camera, Heart, LayoutGrid, Loader2, LogOut, MessageCircle, MoreHorizontal } from 'lucide-react'
 import InstallApp from '@/components/app/InstallApp'
 import { useMe } from '@/components/app/MeProvider'
+import StoryViewer from '@/components/stories/StoryViewer'
 import ActionSheet from '@/components/wall/ActionSheet'
 import { useSafety } from '@/components/safety/useSafety'
+import PhotoZoom from '@/components/wall/PhotoZoom'
 import PostCard from '@/components/wall/PostCard'
 import StoryRing from '@/components/wall/StoryRing'
 import { usePostActions } from '@/components/wall/usePostActions'
@@ -16,7 +18,7 @@ import { authFetch, clearToken, getSessionUserId } from '@/lib/client-auth'
 import { disablePushQuietly } from '@/lib/push-client'
 import { isAdminRole } from '@/lib/roles'
 import { disconnectSocket } from '@/lib/socket'
-import type { WallPhoto } from '@/lib/db'
+import type { StoryAuthor, WallPhoto } from '@/lib/db'
 
 type Author = { name: string; photo: string; bio: string }
 
@@ -31,6 +33,11 @@ export default function ProfileView({ userId }: { userId?: string }) {
   const [viewing, setViewing] = useState<string | null>(null)
   const actions = usePostActions(photos, setPhotos)
   const [menu, setMenu] = useState(false)
+  // Historias vigentes de esta persona: sin ellas el avatar va con el borde comun
+  const [story, setStory] = useState<StoryAuthor | null>(null)
+  const [storyOpen, setStoryOpen] = useState(false)
+  const [photoOpen, setPhotoOpen] = useState(false)
+  const [avatarMenu, setAvatarMenu] = useState(false) // con historia: elegir entre verla o agrandar la foto
   // Bloquear a esta persona: se vuelve a la pantalla anterior
   const safety = useSafety({ onBlocked: () => router.replace('/photos') })
 
@@ -56,6 +63,26 @@ export default function ProfileView({ userId }: { userId?: string }) {
       cancelled = true
     }
   }, [userId])
+
+  const loadStory = useCallback(async () => {
+    const target = userId ?? getSessionUserId()
+    try {
+      const res = await authFetch('/api/stories')
+      if (!res.ok) return
+      const { rings } = (await res.json()) as { rings: StoryAuthor[] }
+      setStory(rings.find((r) => r.authorId === target) ?? null)
+    } catch {}
+  }, [userId])
+
+  useEffect(() => {
+    const first = setTimeout(() => void loadStory(), 0)
+    const refresh = () => void loadStory()
+    window.addEventListener('focus', refresh)
+    return () => {
+      clearTimeout(first)
+      window.removeEventListener('focus', refresh)
+    }
+  }, [loadStory])
 
   // Si se borra la foto que se esta viendo, se cierra el visor
   const viewed = viewing ? photos.find((p) => p.id === viewing) : undefined
@@ -117,7 +144,20 @@ export default function ProfileView({ userId }: { userId?: string }) {
       <div className="min-h-0 flex-1 overflow-y-auto">
         <section className="px-4 pb-4 pt-4">
           <div className="flex items-center gap-6">
-            <StoryRing src={author.photo} size={86} alt={author.name} />
+            <button
+              type="button"
+              disabled={!story && !author.photo}
+              onClick={() => {
+                if (!story) setPhotoOpen(true)
+                else if (author.photo) setAvatarMenu(true)
+                else setStoryOpen(true)
+              }}
+              aria-label={story ? `Ver la historia o la foto de ${author.name}` : `Agrandar la foto de ${author.name}`}
+              className="shrink-0 rounded-full"
+            >
+              {/* La propia siempre va en color; la de otra persona pasa a gris al verla, igual que en el muro */}
+              <StoryRing src={author.photo} size={86} ring={Boolean(story)} seen={!isMe && !story?.hasUnseen} />
+            </button>
             <dl className="flex flex-1 justify-around text-center">
               <div className="flex flex-col-reverse">
                 <dt className="text-sm">{photos.length === 1 ? 'publicación' : 'publicaciones'}</dt>
@@ -218,6 +258,42 @@ export default function ProfileView({ userId }: { userId?: string }) {
       {actions.overlays}
       {safety.overlays}
       <AnimatePresence>
+        {avatarMenu && (
+          <ActionSheet
+            key="avatar"
+            onClose={() => setAvatarMenu(false)}
+            actions={[
+              {
+                label: 'Ver historia',
+                onClick: () => {
+                  setAvatarMenu(false)
+                  setStoryOpen(true)
+                },
+              },
+              {
+                label: 'Ver foto de perfil',
+                onClick: () => {
+                  setAvatarMenu(false)
+                  setPhotoOpen(true)
+                },
+              },
+            ]}
+          />
+        )}
+        {photoOpen && (
+          <PhotoZoom key="photo" src={author.photo} name={author.name} onClose={() => setPhotoOpen(false)} />
+        )}
+        {storyOpen && story && (
+          <StoryViewer
+            key="story"
+            queue={[story]}
+            myId={actions.myId}
+            onClose={() => {
+              setStoryOpen(false)
+              void loadStory()
+            }}
+          />
+        )}
         {menu && !isMe && (
           <ActionSheet
             key="menu"

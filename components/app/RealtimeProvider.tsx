@@ -19,12 +19,14 @@ export const REALTIME_EVENTS = {
 type Realtime = {
   connected: boolean // el servidor confirmo (evento 'ready'); si es false, las pantallas hacen polling
   unread: number
+  newNotifications: number
   refreshUnread: () => void
 }
 
 const RealtimeContext = createContext<Realtime>({
   connected: false,
   unread: 0,
+  newNotifications: 0,
   refreshUnread: () => {},
 })
 
@@ -39,12 +41,16 @@ export default function RealtimeProvider({ children }: { children: React.ReactNo
   const router = useRouter()
   const [connected, setConnected] = useState(false)
   const [unread, setUnread] = useState(0)
+  const [newNotifications, setNewNotifications] = useState(0)
   const [toast, setToast] = useState<Toast | null>(null)
 
   const refreshUnread = useCallback(async () => {
     try {
       const res = await authFetch('/api/messages/unread')
-      if (res.ok) setUnread((await res.json()).unread)
+      if (!res.ok) return
+      const data = await res.json()
+      setUnread(data.unread)
+      setNewNotifications(data.notifications ?? 0)
     } catch {}
   }, [])
 
@@ -77,18 +83,31 @@ export default function RealtimeProvider({ children }: { children: React.ReactNo
         href: data.conversationId ? `/matches/${data.conversationId}` : '/matches',
       })
     }
-    const onPhotoLike = (data: { name: string }) => {
+    // kind: el mismo evento sirve para fotos y comentarios (el servidor de sockets solo entrega los que conoce)
+    const onPhotoLike = (data: { name: string; photoId: string; kind?: string }) => {
       emit(REALTIME_EVENTS.photoLike, data)
-      showToast({ title: `A ${data.name} le gustó tu foto`, hint: 'Ver el muro', href: '/photos' })
+      void refreshUnread()
+      const onComment = data.kind === 'comment'
+      showToast({
+        title: `A ${data.name} le gustó tu ${onComment ? 'comentario' : 'foto'}`,
+        hint: 'Ver',
+        href: `/photos/p/${data.photoId}${onComment ? '?comments=1' : ''}`,
+      })
     }
 
-    const onPhotoComment = (data: { name: string; preview: string }) => {
+    const onPhotoComment = (data: { name: string; preview: string; photoId: string; kind?: string }) => {
       emit(REALTIME_EVENTS.photoComment, data)
-      showToast({ title: `${data.name} comentó tu foto`, hint: data.preview, href: '/photos' })
+      void refreshUnread()
+      showToast({
+        title: data.kind === 'reply' ? `${data.name} respondió tu comentario` : `${data.name} comentó tu foto`,
+        hint: data.preview,
+        href: `/photos/p/${data.photoId}?comments=1`,
+      })
     }
     const onStoryReply = (data: { name: string; preview: string }) => {
       emit(REALTIME_EVENTS.storyReply, data)
-      showToast({ title: `${data.name} respondió a tu historia`, hint: data.preview, href: '/photos' })
+      void refreshUnread()
+      showToast({ title: `${data.name} respondió a tu historia`, hint: data.preview, href: '/photos/notifications' })
     }
 
     socket.on('ready', onReady)
@@ -129,7 +148,7 @@ export default function RealtimeProvider({ children }: { children: React.ReactNo
   }, [connected, refreshUnread])
 
   return (
-    <RealtimeContext.Provider value={{ connected, unread, refreshUnread }}>
+    <RealtimeContext.Provider value={{ connected, unread, newNotifications, refreshUnread }}>
       {children}
 
       {/* Region "viva": siempre esta en la pagina, asi el lector de pantalla anuncia el aviso cuando aparece */}

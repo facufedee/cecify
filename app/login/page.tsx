@@ -38,6 +38,7 @@ const codeErrorMessage = (status: number, data: { error?: string; code?: string 
 
 // Unica pantalla de entrada de los invitados:
 //   1. El codigo del casamiento (queda guardado en el celular; el link /c/CODIGO lo completa solo).
+//      Con WEDDING_CODE en el servidor (la app es de un solo casamiento) este paso no aparece.
 //   2. Buscar tu nombre en la lista y tu PIN de 4 numeros.
 //      Primera vez (con el registro habilitado): te elegis e inventas tu PIN.
 //      Despues: tu nombre y tu PIN, desde cualquier celular (aunque el registro este cerrado).
@@ -54,6 +55,19 @@ export default function LoginPage() {
   // POC (GUEST_SHARED_PIN): se entra solo eligiendo el nombre, sin PIN
   const [sharedPin, setSharedPin] = useState(false)
   const [selected, setSelected] = useState<Guest | null>(null)
+  // Casamiento fijo (WEDDING_CODE en el servidor): no se muestra el codigo ni "Cambiar código"
+  const [fixed, setFixed] = useState(false)
+
+  // La respuesta de /api/weddings/by-code: guarda el codigo en el celular y pasa a buscar el nombre
+  const showWedding = (code: string, data: { partnerA?: string; partnerB?: string; registrationOpen?: boolean; sharedPin?: boolean }) => {
+    rememberWeddingCode(code)
+    setWedding({ code, partnerA: data.partnerA ?? '', partnerB: data.partnerB ?? '' })
+    setRegistrationOpen(data.registrationOpen === true)
+    setSharedPin(data.sharedPin === true)
+    setSelected(null)
+    setCodeError(null)
+    setPhase('guest')
+  }
 
   // Busca el casamiento por codigo; si existe, lo guarda en el celular y pasa a buscar el nombre
   const lookup = async (code: string) => {
@@ -66,13 +80,7 @@ export default function LoginPage() {
         setPhase('code')
         return
       }
-      rememberWeddingCode(code)
-      setWedding({ code, partnerA: data.partnerA, partnerB: data.partnerB })
-      setRegistrationOpen(data.registrationOpen === true)
-      setSharedPin(data.sharedPin === true)
-      setSelected(null)
-      setCodeError(null)
-      setPhase('guest')
+      showWedding(code, data)
     } catch {
       setCodeDraft(code)
       setCodeError('Sin conexión, probá de nuevo')
@@ -80,17 +88,41 @@ export default function LoginPage() {
     }
   }
 
+  // La app es de un solo casamiento: si el servidor tiene WEDDING_CODE, se usa ese y nunca se pide el codigo
+  // (gana sobre el guardado en el celular). Si falla o no hay casamiento fijo, sigue como siempre.
+  const lookupFixed = async () => {
+    try {
+      const res = await fetch('/api/weddings/by-code')
+      const data = await res.json().catch(() => ({}))
+      const code = parseWeddingCode(data.code)
+      if (res.ok && data.fixed === true && code) {
+        setFixed(true)
+        showWedding(code, data)
+        return true
+      }
+    } catch {
+      // sin conexion: se prueba con el codigo guardado
+    }
+    return false
+  }
+
   useEffect(() => {
     if (getToken()) {
       router.replace('/onboarding') // el onboarding manda directo a la app a quien ya tiene perfil
       return
     }
-    const timer = setTimeout(() => {
+    let cancelled = false
+    void (async () => {
+      if ((await lookupFixed()) || cancelled) return
       const stored = readWeddingCode()
       if (stored) void lookup(stored)
       else setPhase('code')
-    }, 0)
-    return () => clearTimeout(timer)
+    })()
+    return () => {
+      cancelled = true
+    }
+    // Solo al abrir la pantalla: lookup y lookupFixed cambian en cada render pero no dependen de nada externo
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router])
 
   const enter = (token: string) => {
@@ -118,10 +150,14 @@ export default function LoginPage() {
           {phase === 'guest' && title && (
             <p className="mt-1 text-sm text-neutral-500">
               Casamiento de <span className="font-medium text-neutral-700">{title}</span>
-              {' · '}
-              <button type="button" onClick={changeCode} className="font-medium text-[#4A7C59] underline">
-                Cambiar código
-              </button>
+              {!fixed && (
+                <>
+                  {' · '}
+                  <button type="button" onClick={changeCode} className="font-medium text-[#4A7C59] underline">
+                    Cambiar código
+                  </button>
+                </>
+              )}
             </p>
           )}
           <p className="mt-3 text-sm italic text-neutral-600">
@@ -155,11 +191,13 @@ export default function LoginPage() {
         )}
 
         <div className="space-y-1.5 text-center text-xs text-neutral-500">
-          <p>
-            <Link href="/crear" className="inline-flex items-center gap-1 underline">
-              <Heart size={12} aria-hidden /> ¿Se casan? Creá su casamiento
-            </Link>
-          </p>
+          {phase !== 'loading' && !fixed && (
+            <p>
+              <Link href="/crear" className="inline-flex items-center gap-1 underline">
+                <Heart size={12} aria-hidden /> ¿Se casan? Creá su casamiento
+              </Link>
+            </p>
+          )}
           <p>
             <Link href="/login/admin" className="underline">
               Entrada de organizadores

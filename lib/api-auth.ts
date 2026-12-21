@@ -1,4 +1,4 @@
-import { verifyToken } from '@/lib/auth'
+import { maxSessionFor, verifyToken } from '@/lib/auth'
 import { getSessionInfo, getUserRole } from '@/lib/db'
 import type { Role } from '@/lib/roles'
 import { loadSession } from '@/lib/session'
@@ -17,13 +17,12 @@ export const getAuth = async (req: Request) => {
   const session = await loadSession(payload.userId, getSessionInfo)
   if (!session || session.version !== (payload.v ?? 0)) return null
 
-  return {
-    userId: payload.userId,
-    role: session.role,
-    version: session.version,
-    // tokens anteriores a las sesiones revocables no traen `sa`: se toma desde que se emitieron
-    sessionStart: payload.sa ?? payload.iat ?? 0,
-  }
+  // tokens anteriores a las sesiones revocables no traen `sa`: se toma desde que se emitieron
+  const sessionStart = payload.sa ?? payload.iat ?? 0
+  // El tope sale del rol ACTUAL: un invitado que paso a organizador no conserva su sesion de 30 dias
+  if (Math.floor(Date.now() / 1000) - sessionStart > maxSessionFor(session.role)) return null
+
+  return { userId: payload.userId, role: session.role, version: session.version, sessionStart }
 }
 
 export const unauthorized = () =>

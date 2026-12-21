@@ -88,6 +88,10 @@ export type WallComment = {
   authorPhoto: string
   body: string
   createdAt: string
+  parentId: string | null // comentario principal del hilo (null = es el principal)
+  replyToName: string | null // solo al responder a alguien que no es el autor del principal
+  likesCount: number
+  likedByMe: boolean
 }
 
 type CommentRow = {
@@ -97,10 +101,14 @@ type CommentRow = {
   author_photo: string | null
   body: string
   created_at: string | Date
+  parent_id: string | null
+  reply_to_name: string | null
+  likes_count: number
+  liked_by_me: boolean
 }
 
 export const listComments = async (viewerId: string, photoId: string): Promise<WallComment[]> => {
-  const rows = await callFn<CommentRow>('list_comments', { p_viewer: viewerId, p_photo: photoId, p_limit: 100 })
+  const rows = await callFn<CommentRow>('list_comments', { p_viewer: viewerId, p_photo: photoId, p_limit: 200 })
   return rows.map((r) => ({
     id: r.comment_id,
     authorId: r.author_id,
@@ -108,19 +116,33 @@ export const listComments = async (viewerId: string, photoId: string): Promise<W
     authorPhoto: r.author_photo ?? '',
     body: r.body,
     createdAt: iso(r.created_at),
+    parentId: r.parent_id,
+    replyToName: r.reply_to_name,
+    likesCount: r.likes_count,
+    likedByMe: r.liked_by_me,
   }))
 }
 
-// null = la foto no existe o hay un bloqueo entre las dos personas. `photoOwnerId` es a quien hay que avisar.
+// `replyTo` = comentario que se responde. null = la foto o ese comentario no existen, o hay un bloqueo.
+// Hay que avisarle a `photoOwnerId` y, si es una respuesta, a `replyToUserId`.
 export const addComment = async (
   userId: string,
   photoId: string,
-  content: string
-): Promise<(WallComment & { photoOwnerId: string }) | null> => {
-  const [r] = await callFn<{ comment_id: string; created_at: string | Date; photo_owner: string }>('add_comment', {
+  content: string,
+  replyTo?: string
+): Promise<(WallComment & { photoOwnerId: string; replyToUserId: string | null }) | null> => {
+  const [r] = await callFn<{
+    comment_id: string
+    created_at: string | Date
+    photo_owner: string
+    out_parent: string | null
+    out_reply_to: string | null
+    out_reply_to_name: string | null
+  }>('add_comment', {
     p_user: userId,
     p_photo: photoId,
     p_content: content,
+    ...(replyTo ? { p_reply_to: replyTo } : {}),
   })
   if (!r) return null
   const author = await getAuthor(userId, userId)
@@ -131,6 +153,19 @@ export const addComment = async (
     authorPhoto: author?.photo ?? '',
     body: content.trim(),
     createdAt: iso(r.created_at),
+    parentId: r.out_parent,
+    replyToName: r.out_reply_to_name,
+    likesCount: 0,
+    likedByMe: false,
     photoOwnerId: r.photo_owner,
+    replyToUserId: r.out_reply_to,
   }
+}
+
+export const toggleCommentLike = async (userId: string, commentId: string) => {
+  const [r] = await callFn<{ liked: boolean; total: number; comment_author: string; comment_photo: string }>(
+    'toggle_comment_like',
+    { p_user: userId, p_comment: commentId }
+  )
+  return r ? { liked: r.liked, likesCount: r.total, authorId: r.comment_author, photoId: r.comment_photo } : null
 }
