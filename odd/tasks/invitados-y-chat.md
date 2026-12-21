@@ -8,7 +8,7 @@
 ## Decisiones
 
 - Todos los invitados del casamiento con perfil aparecen, sin pedir amistad. Se excluyen los bloqueos (en los dos sentidos).
-- Filtros: Todos / De Cecilia / De Lucas. Abre en el lado de quien mira; quien es "de los dos" aparece en ambos, y quien no
+- Filtros: Todos / De Cecilia / De Lucas. Abre siempre en Todos (pedido del usuario; antes abría en el lado de quien mira); quien es "de los dos" aparece en ambos, y quien no
   tiene lado cargado, solo en Todos.
 - Un chat sin match es una conversación con `match_id` NULL: se reutilizan mensajes, "Visto", avisos y push.
 - **El contacto (Instagram, WhatsApp) se sigue mostrando solo si hay match.**

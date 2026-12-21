@@ -5,16 +5,14 @@ import Link from 'next/link'
 import { Loader2, MessageCircle, Search } from 'lucide-react'
 import { useStartChat } from '@/components/guests/useStartChat'
 import { authFetch } from '@/lib/client-auth'
-import { defaultFilter, filterGuests, filterLabels, SIDE_FILTERS, type GuestCard, type SideFilter } from '@/lib/guest-directory'
-import type { Side } from '@/lib/profile-schema'
+import { filterGuests, filterLabels, SIDE_FILTERS, type GuestCard, type SideFilter } from '@/lib/guest-directory'
 import { useWedding } from '@/lib/wedding-client'
 
 export default function GuestsPage() {
   const wedding = useWedding()
   const { startChat, starting, error } = useStartChat()
   const [guests, setGuests] = useState<GuestCard[] | null>(null)
-  const [mySide, setMySide] = useState<Side | null>(null)
-  const [chosen, setChosen] = useState<SideFilter | null>(null) // null = todavia no toco ningun filtro
+  const [filter, setFilter] = useState<SideFilter>('all')
   const [query, setQuery] = useState('')
   const [failed, setFailed] = useState(false)
 
@@ -22,9 +20,8 @@ export default function GuestsPage() {
     try {
       const res = await authFetch('/api/guests')
       if (!res.ok) throw new Error()
-      const data = (await res.json()) as { guests: GuestCard[]; mySide: Side | null }
+      const data = (await res.json()) as { guests: GuestCard[] }
       setGuests(data.guests)
-      setMySide(data.mySide)
       setFailed(false)
     } catch {
       setFailed(true)
@@ -41,7 +38,6 @@ export default function GuestsPage() {
     }
   }, [load])
 
-  const filter = chosen ?? defaultFilter(mySide)
   const labels = useMemo(() => filterLabels(wedding), [wedding])
   const shown = useMemo(() => filterGuests(guests ?? [], filter, query), [guests, filter, query])
 
@@ -81,7 +77,7 @@ export default function GuestsPage() {
               key={f}
               type="button"
               aria-pressed={filter === f}
-              onClick={() => setChosen(f)}
+              onClick={() => setFilter(f)}
               className={`shrink-0 rounded-full px-4 py-2 text-sm font-medium transition-colors ${
                 filter === f ? 'bg-brand text-white' : 'bg-cream text-neutral-600'
               }`}
