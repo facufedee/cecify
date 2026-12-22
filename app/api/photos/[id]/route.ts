@@ -1,9 +1,10 @@
 import { after } from 'next/server'
 import { getAuth, unauthorized } from '@/lib/api-auth'
 import { rateLimit } from '@/lib/rate-limit'
-import { deletePhoto, listPhotos, updatePhoto } from '@/lib/db'
+import { deletePhoto, listPhotoMedia, listPhotos, updatePhoto } from '@/lib/db'
 import { parseMentions } from '@/lib/mentions'
 import { CAPTION_MAX } from '@/lib/photo-caption'
+import { deleteMedia } from '@/lib/storage'
 import { notifyPhotoPeople } from '@/lib/tag-notify'
 import { MAX_TAGS, parseTags } from '@/lib/tags'
 import { UUID_RE } from '@/lib/validators'
@@ -60,7 +61,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   }
 }
 
-// Solo el autor puede borrar su foto. (El archivo queda en el storage; ver notas del proyecto.)
+// Solo el autor puede borrar su foto. (El archivo de la foto queda en el storage; el del video, que pesa, se borra.)
 export async function DELETE(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const auth = await getAuth(req)
   if (!auth) return unauthorized()
@@ -73,8 +74,10 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
   if (!UUID_RE.test(id)) return Response.json({ error: 'Foto inválida' }, { status: 400 })
 
   try {
+    const media = await listPhotoMedia(auth.userId, [id])
     const url = await deletePhoto(auth.userId, id)
     if (!url) return Response.json({ error: 'Foto no encontrada' }, { status: 404 })
+    await deleteMedia(media.get(id)?.video?.url)
     return Response.json({ ok: true })
   } catch (error) {
     console.error('photos/delete error:', error)

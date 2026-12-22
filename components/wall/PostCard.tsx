@@ -2,15 +2,22 @@
 
 import { useRef, useState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Heart, MessageCircle, MoreHorizontal, Send, UserRound } from 'lucide-react'
+import { Heart, MessageCircle, MoreHorizontal, Music2, Send, UserRound } from 'lucide-react'
 import CaptionText from '@/components/tags/CaptionText'
+import ReelPlayer from '@/components/reels/ReelPlayer'
+import SoundButton from '@/components/reels/SoundButton'
+import TextLayer from '@/components/reels/TextLayer'
+import { useOnScreen } from '@/components/reels/useOnScreen'
+import { usePhotoSong } from '@/components/reels/usePhotoSong'
 import TagBubbles from '@/components/tags/TagBubbles'
 import StoryRing from '@/components/wall/StoryRing'
 import { usePinchZoom } from '@/components/wall/usePinchZoom'
 import CoupleBadge from '@/components/wedding/CoupleBadge'
 import { formatShortAgo } from '@/lib/format'
 import type { WallPhoto } from '@/lib/db'
+import { filterCss, songLabel } from '@/lib/media'
 
 type Props = {
   photo: WallPhoto
@@ -37,10 +44,18 @@ export default function PostCard({ photo, priority = false, hidePrompt = false, 
   const lastTap = useRef(0)
   const photoBox = useRef<HTMLDivElement>(null)
   usePinchZoom(photoBox)
+  const router = useRouter()
+  const { video, song } = photo
+  const active = useOnScreen(photoBox, photo.id, Boolean(video || song))
+  usePhotoSong(video ? null : song, active)
+  const [videoFailed, setVideoFailed] = useState(false)
+  const openTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
 
   // Un toque muestra u oculta las etiquetas; dos = me gusta (no lo quita si ya estaba) y las etiquetas quedan como estaban
+  // En un video, un toque lo abre en pantalla completa: se espera por si llega el segundo
   const onPhotoTap = () => {
-    setShowTags((v) => !v)
+    if (!video) setShowTags((v) => !v)
+    clearTimeout(openTimer.current)
     const now = Date.now()
     if (now - lastTap.current < DOUBLE_TAP_MS) {
       lastTap.current = 0
@@ -49,6 +64,7 @@ export default function PostCard({ photo, priority = false, hidePrompt = false, 
       if (!photo.likedByMe) onLike(photo)
     } else {
       lastTap.current = now
+      if (video) openTimer.current = setTimeout(() => router.push(`/photos/reels?start=${photo.id}`), DOUBLE_TAP_MS)
     }
   }
 
@@ -110,12 +126,32 @@ export default function PostCard({ photo, priority = false, hidePrompt = false, 
               setRatio(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight || 1)
               setLoaded(true)
             }}
+            style={video ? { filter: filterCss(video.filter) } : undefined}
             onError={() => setError(true)}
             className={`max-h-[36rem] w-full object-contain transition-opacity duration-300 ${
               loaded ? 'opacity-100' : 'absolute inset-0 h-full w-full opacity-0'
             }`}
           />
         )}
+        {video && loaded && !error && !videoFailed && (
+          <>
+            {active && (
+              <ReelPlayer video={video} song={song} playing onError={() => setVideoFailed(true)} className="absolute inset-0 h-full w-full object-contain" />
+            )}
+            <div className="pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2" style={{ width: `min(100%, calc(${MAX_HEIGHT} * ${ratio}))` }}>
+              <TextLayer texts={video.texts} />
+            </div>
+            <button type="button" className="sr-only" onClick={(e) => { e.stopPropagation(); router.push(`/photos/reels?start=${photo.id}`) }}>
+              Ver el reel de {photo.authorName}
+            </button>
+          </>
+        )}
+        {videoFailed && (
+          <p className="absolute inset-x-6 top-1/2 -translate-y-1/2 rounded-xl bg-black/70 px-4 py-2.5 text-center text-sm text-white">
+            Este celular no puede reproducir el video
+          </p>
+        )}
+        {(video || song) && loaded && !error && <SoundButton className="absolute bottom-3 right-3" />}
         {loaded && !error && photo.tags.length > 0 && (
           <>
             {showTags && (
@@ -179,6 +215,12 @@ export default function PostCard({ photo, priority = false, hidePrompt = false, 
       </div>
 
       <div className="space-y-1 px-3 pt-2 text-sm">
+        {song && (
+          <p className="flex items-center gap-1.5 text-xs text-ig-muted">
+            <Music2 size={13} aria-hidden className="shrink-0" />
+            <span className="truncate">{songLabel(song)}</span>
+          </p>
+        )}
         {photo.prompt && !hidePrompt && (
           <Link
             href={`/photos/c/${photo.prompt.id}`}

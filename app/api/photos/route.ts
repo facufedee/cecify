@@ -1,9 +1,10 @@
 import { after as afterResponse } from 'next/server'
 import { getAuth, unauthorized } from '@/lib/api-auth'
-import { createPhoto, getAuthor, isBlockedBetween, listPhotos, listShuffledPhotos, listTaggedPhotos } from '@/lib/db'
+import { createPhoto, getAuthor, isBlockedBetween, listPhotos, listReels, listShuffledPhotos, listTaggedPhotos } from '@/lib/db'
 import { CAPTION_MAX } from '@/lib/photo-caption'
 import { rateLimit } from '@/lib/rate-limit'
-import { isOwnPhotoUrl } from '@/lib/storage'
+import { parseMedia } from '@/lib/media'
+import { isOwnMediaUrl, isOwnPhotoUrl } from '@/lib/storage'
 import { notifyPhotoPeople } from '@/lib/tag-notify'
 import { parseMentions } from '@/lib/mentions'
 import { MAX_TAGS, parseTags } from '@/lib/tags'
@@ -12,6 +13,7 @@ import { isUuid, UUID_RE } from '@/lib/validators'
 
 // Feed (mas nuevas primero). ?before=<iso> pagina; ?author=<userId> arma la grilla de un invitado;
 // ?tagged=<userId> trae aquellas donde lo etiquetaron; ?prompt=<id> trae las que responden a una consigna.
+// ?reels=1 trae solo los videos (con ?song=<id>, los que usan esa cancion).
 // ?seed=<texto> lo mezcla: la misma semilla mantiene el orden, y se pagina con ?after=<next de la respuesta>.
 export async function GET(req: Request) {
   const auth = await getAuth(req)
@@ -28,6 +30,8 @@ export async function GET(req: Request) {
   if (prompt !== null && !UUID_RE.test(prompt)) return Response.json({ error: 'Consigna inválida' }, { status: 400 })
   const tagged = params.get('tagged')
   if (tagged !== null && !UUID_RE.test(tagged)) return Response.json({ error: 'Invitado inválido' }, { status: 400 })
+  const song = params.get('song')
+  if (song !== null && !UUID_RE.test(song)) return Response.json({ error: 'Canción inválida' }, { status: 400 })
   const limit = Math.min(Math.max(Number(params.get('limit')) || 12, 1), 60)
 
   const seed = params.get('seed')
@@ -41,6 +45,7 @@ export async function GET(req: Request) {
       const now = new Date().toISOString()
       return Response.json({ ...(await listShuffledPhotos(auth.userId, seed, { after: after ?? undefined, limit })), now })
     }
+    if (params.get('reels') === '1') return Response.json({ photos: await listReels(auth.userId, { before, song: song ?? undefined, limit }) })
     if (tagged) return Response.json({ photos: await listTaggedPhotos(auth.userId, tagged, limit) })
     if (authorRaw && (await isBlockedBetween(auth.userId, authorRaw))) {
       return Response.json({ error: 'Invitado no encontrado' }, { status: 404 })
@@ -55,7 +60,8 @@ export async function GET(req: Request) {
   }
 }
 
-// Publica una foto ya subida con /api/profiles/photo
+// Publica una foto ya subida con /api/profiles/photo. Con `video` es un reel (la foto es su portada; el archivo se subio
+// con /api/media/upload) y con `song` lleva musica.
 export async function POST(req: Request) {
   const auth = await getAuth(req)
   if (!auth) return unauthorized()
@@ -75,7 +81,7 @@ export async function POST(req: Request) {
     return Response.json({ error: 'Body inválido' }, { status: 400 })
   }
 
-  const { photoUrl, caption, promptId, tags: rawTags, mentions: rawMentions } = (body ?? {}) as Record<string, unknown>
+  const { photoUrl, caption, promptId, tags: rawTags, mentions: rawMentions, video, song } = (body ?? {}) as Record<string, unknown>
   if (typeof photoUrl !== 'string' || !isOwnPhotoUrl(photoUrl, auth.userId)) {
     return Response.json({ error: 'Foto inválida' }, { status: 400 })
   }
@@ -84,13 +90,17 @@ export async function POST(req: Request) {
   if (!tags) return Response.json({ error: 'Etiquetas inválidas' }, { status: 400 })
   const mentions = parseMentions(rawMentions)
   if (!mentions) return Response.json({ error: 'Menciones inválidas' }, { status: 400 })
+  const media = parseMedia(video, song)
+  if (!media || (media.video && !isOwnMediaUrl(media.video.url, auth.userId, 'video'))) {
+    return Response.json({ error: 'Video o música inválidos' }, { status: 400 })
+  }
   const text = typeof caption === 'string' ? caption.trim() : ''
   if (text.length > CAPTION_MAX) {
     return Response.json({ error: `El epígrafe admite hasta ${CAPTION_MAX} caracteres` }, { status: 400 })
   }
 
   try {
-    const photo = await createPhoto(auth.userId, photoUrl, text, promptId, tags, mentions)
+    const photo = await createPhoto(auth.userId, photoUrl, text, promptId, tags, mentions, media)
     const ids = (list: { userId: string }[]) => list.map((p) => p.userId)
     afterResponse(() => notifyPhotoPeople(auth.userId, photo, ids(photo.tags), ids(photo.mentions)))
     return Response.json({ photo })

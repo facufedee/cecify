@@ -162,6 +162,14 @@ podría llamarla por REST salteándose el login. `tests/db/grants.test.ts` emula
    aleatorio, en una carpeta por usuario.
 4. Cuando otra ruta recibe una URL de foto, `isOwnPhotoUrl` comprueba que sea del storage y de ese usuario.
 
+### Videos y música
+
+1. `/photos/reels/new` edita sin tocar el archivo: la edición (`Clip`, en `lib/media.ts`) se guarda en `photo_media.clip`.
+2. `lib/client-media.ts` achica el video si pesa más de 30 MB o le borra los metadatos, y lo sube directo al bucket `media`
+   con la dirección que da `POST /api/media/upload` (por Vercel no pasan más de ~4,5 MB).
+3. `POST /api/photos` recibe la portada, el video y la canción. `isOwnMediaUrl` comprueba que el archivo sea de ese usuario.
+4. `lib/sound.ts` decide qué suena: una sola publicación a la vez, y nada hasta que la persona prende el sonido.
+
 ## 9. Tests
 
 ```bash

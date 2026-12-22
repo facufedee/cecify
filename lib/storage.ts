@@ -1,9 +1,11 @@
 import { randomBytes } from 'node:crypto'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
+import { mediaInfo } from '@/lib/media'
 import { supabaseServer, supabaseUrl } from '@/lib/supabase'
 
 const BUCKET = 'profile-photos'
+const MEDIA_BUCKET = 'media' // videos y musica
 const useLocal = process.env.LOCAL_DB === '1' && process.env.NODE_ENV !== 'production'
 
 // Prefijo publico de las fotos de un usuario. Sirve para validar que una URL
@@ -43,4 +45,46 @@ export const savePhoto = async (userId: string, jpeg: Buffer) => {
     .upload(`${userId}/${file}`, jpeg, { contentType: 'image/jpeg', cacheControl: '31536000, immutable' })
   if (error) throw error
   return supabase.storage.from(BUCKET).getPublicUrl(`${userId}/${file}`).data.publicUrl
+}
+
+// ---- Videos y musica ----
+
+const mediaBase = () => (useLocal ? '/uploads/media/' : `${supabaseUrl()}/storage/v1/object/public/${MEDIA_BUCKET}/`)
+
+export const isOwnMediaUrl = (url: string, userId: string, kind: 'video' | 'audio') =>
+  url.startsWith(`${mediaBase()}${userId}/${kind}-`) && !/\.\.|[?#]/.test(url)
+
+// Direccion para que el navegador suba el archivo directo, sin pasar por el servidor (Vercel corta los pedidos en
+// ~4,5 MB). `type` ya viene validado; el bucket vuelve a comprobar el tipo y el tamaño.
+export const createMediaUpload = async (userId: string, type: string) => {
+  const info = mediaInfo(type)
+  if (!info) throw new Error('Tipo de archivo no admitido')
+  const name = `${info.kind}-${randomBytes(12).toString('hex')}.${info.ext}`
+  const url = `${mediaBase()}${userId}/${name}`
+  if (useLocal) return { url, uploadUrl: `/api/media/local?file=${name}` }
+
+  const { data, error } = await supabaseServer().storage.from(MEDIA_BUCKET).createSignedUploadUrl(`${userId}/${name}`)
+  if (error) throw error
+  return { url, uploadUrl: data.signedUrl }
+}
+
+// Solo desarrollo con LOCAL_DB=1: lo que en produccion hace la direccion firmada de Supabase
+export const saveLocalMedia = async (userId: string, file: string, data: Buffer) => {
+  if (!useLocal || !/^(video|audio)-[0-9a-f]{24}\.[a-z0-9]+$/.test(file)) return false
+  const dir = path.join(process.cwd(), 'public', 'uploads', 'media', userId)
+  await mkdir(dir, { recursive: true })
+  await writeFile(path.join(dir, file), data)
+  return true
+}
+
+// Borra el archivo de una publicacion o cancion que ya no esta. Si falla no se corta nada: solo queda ocupando lugar.
+export const deleteMedia = async (url: string | null | undefined) => {
+  if (!url?.startsWith(mediaBase()) || url.includes('..')) return
+  try {
+    if (useLocal) return await rm(path.join(process.cwd(), 'public', url), { force: true })
+    const { error } = await supabaseServer().storage.from(MEDIA_BUCKET).remove([url.slice(mediaBase().length)])
+    if (error) throw error
+  } catch (error) {
+    console.error('storage/delete-media error:', error)
+  }
 }

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AnimatePresence } from 'framer-motion'
-import { ArrowLeft, Camera, Heart, LayoutGrid, Loader2, LogOut, MessageCircle, MoreHorizontal, SquareUserRound } from 'lucide-react'
+import { ArrowLeft, Camera, Heart, LayoutGrid, Loader2, LogOut, MessageCircle, MoreHorizontal, Play, SquareUserRound } from 'lucide-react'
 import { useStartChat } from '@/components/guests/useStartChat'
 import InstallApp from '@/components/app/InstallApp'
 import { useMe } from '@/components/app/MeProvider'
@@ -307,6 +307,7 @@ export default function ProfileView({ userId }: { userId?: string }) {
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img loading="lazy" decoding="async" src={p.photoUrl} alt="" className="h-full w-full object-cover" />
+                  {p.video && <Play size={18} fill="currentColor" aria-label="Video" className="absolute right-1.5 top-1.5 text-white drop-shadow" />}
                   <span className="absolute inset-0 flex items-center justify-center gap-4 bg-black/35 text-sm font-bold text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
                     <span className="flex items-center gap-1">
                       <Heart size={18} fill="currentColor" strokeWidth={0} /> {p.likesCount}
