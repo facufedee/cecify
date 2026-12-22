@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { Loader2, MessageCircle } from 'lucide-react'
+import Photo from '@/components/app/Photo'
 import PushPrompt from '@/components/app/PushPrompt'
 import OnlineDot from '@/components/chat/OnlineDot'
 import ReadTicks from '@/components/chat/ReadTicks'
@@ -105,8 +106,8 @@ export default function MatchesPage() {
               <li key={c.id} className="shrink-0">
                 <Link href={`/matches/${c.id}`} className="flex w-16 flex-col items-center gap-1.5">
                   <span className="relative block h-16 w-16">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
+                    <Photo
+                      width="avatarBig"
                       src={c.other.photo}
                       alt=""
                       className="h-16 w-16 rounded-full object-cover ring-2 ring-brand ring-offset-2"
@@ -133,8 +134,7 @@ export default function MatchesPage() {
                   className="flex items-center gap-3 px-6 py-3 transition-colors hover:bg-cream/60"
                 >
                   <span className="relative block h-14 w-14 shrink-0">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img loading="lazy" decoding="async" src={c.other.photo} alt="" className="h-14 w-14 rounded-full object-cover" />
+                    <Photo width="avatarBig" loading="lazy" src={c.other.photo} alt="" className="h-14 w-14 rounded-full object-cover" />
                     {c.other.online && <OnlineDot size={16} />}
                   </span>
                   <div className="min-w-0 flex-1">

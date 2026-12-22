@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { ArrowLeft, Loader2 } from 'lucide-react'
 import StoryRing from '@/components/wall/StoryRing'
 import { authFetch } from '@/lib/client-auth'
+import { forgetScreens } from '@/lib/screen-cache'
 import type { BlockedUser } from '@/lib/db'
 
 export default function BlockedPage() {
@@ -32,6 +33,7 @@ export default function BlockedPage() {
     try {
       const res = await authFetch(`/api/blocks/${user.id}`, { method: 'DELETE' })
       if (!res.ok) throw new Error()
+      forgetScreens()
       setBlocked((prev) => prev?.filter((b) => b.id !== user.id) ?? null)
     } catch {
       setError('No se pudo desbloquear')

@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { motion } from 'framer-motion'
 import { Loader2 } from 'lucide-react'
+import Photo from '@/components/app/Photo'
 import { useDialog } from '@/components/a11y/useDialog'
 import CaptionInput from '@/components/tags/CaptionInput'
 import PhotoTagger from '@/components/tags/PhotoTagger'
@@ -65,8 +66,7 @@ export default function EditPost({ photo, onClose, onSaved }: { photo: WallPhoto
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto pb-6">
         <div className="flex gap-3 px-4 pt-4">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={photo.photoUrl} alt="" className="h-20 w-16 shrink-0 rounded-md bg-ig-soft object-cover" />
+          <Photo width="avatarBig" src={photo.photoUrl} alt="" className="h-20 w-16 shrink-0 rounded-md bg-ig-soft object-cover" />
           <CaptionInput value={caption} onChange={setCaption} setPeople={setPeople} />
         </div>
         <TagRow tags={tags} onClick={() => setTagging(true)} />

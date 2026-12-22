@@ -5,6 +5,7 @@ import { useDialog } from '@/components/a11y/useDialog'
 import { usePinchZoom } from '@/components/wall/usePinchZoom'
 import { motion } from 'framer-motion'
 import { X } from 'lucide-react'
+import Photo from '@/components/app/Photo'
 import CoupleBadge from '@/components/wedding/CoupleBadge'
 import { LOOKING_FOR_LABELS, type DiscoverProfile } from '@/lib/profile-schema'
 import { useSideLabels } from '@/lib/wedding-client'
@@ -48,8 +49,8 @@ export default function ProfileSheet({
         <div className="relative">
           <div ref={photosRef} className="flex snap-x snap-mandatory overflow-x-auto">
             {photos.map((src, i) => (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
+              <Photo
+                width="full"
                 key={src}
                 src={src}
                 alt={`Foto ${i + 1} de ${profile.name}`}

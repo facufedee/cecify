@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Heart, MessageCircle, MoreHorizontal, Music2, Send, UserRound } from 'lucide-react'
+import Photo from '@/components/app/Photo'
 import CaptionText from '@/components/tags/CaptionText'
 import ReelPlayer from '@/components/reels/ReelPlayer'
 import SoundButton from '@/components/reels/SoundButton'
@@ -34,11 +35,14 @@ const DOUBLE_TAP_MS = 300
 const CAPTION_CLAMP = 90
 const MAX_HEIGHT = '36rem' // el mismo max-h-[36rem] de la foto
 
+// Proporcion de las fotos ya vistas: al volver al muro cada una reserva su lugar y el scroll no salta
+const ratios = new Map<string, number>()
+
 export default function PostCard({ photo, priority = false, hidePrompt = false, onLike, onOpenComments, onShare, onOpenMenu, onOpenAuthor }: Props) {
   const [burst, setBurst] = useState(0)
   const [expanded, setExpanded] = useState(false)
   const [loaded, setLoaded] = useState(false)
-  const [ratio, setRatio] = useState(1) // ancho / alto de la foto
+  const [ratio, setRatio] = useState(() => ratios.get(photo.photoUrl) ?? 1) // ancho / alto de la foto
   const [showTags, setShowTags] = useState(false)
   const [error, setError] = useState(false)
   const lastTap = useRef(0)
@@ -94,7 +98,10 @@ export default function PostCard({ photo, priority = false, hidePrompt = false, 
 
       <div ref={photoBox} className="relative select-none overflow-hidden border-y border-ig-soft bg-ig-soft" onClick={onPhotoTap}>
         {!loaded && !error && (
-          <div className="flex aspect-[4/5] max-h-[36rem] w-full items-center justify-center bg-neutral-100">
+          <div
+            className="flex max-h-[36rem] w-full items-center justify-center bg-neutral-100"
+            style={{ aspectRatio: ratios.get(photo.photoUrl) ?? 4 / 5 }}
+          >
             <span className="h-7 w-7 animate-pulse rounded-full bg-neutral-200" />
           </div>
         )}
@@ -114,16 +121,18 @@ export default function PostCard({ photo, priority = false, hidePrompt = false, 
             </button>
           </div>
         ) : (
-          /* eslint-disable-next-line @next/next/no-img-element */
-          <img
+          <Photo
             src={photo.photoUrl}
+            width="full"
             alt={photo.caption ?? `Foto de ${photo.authorName}`}
             draggable={false}
-            loading={priority ? 'eager' : 'lazy'}
-            fetchPriority={priority ? 'high' : 'auto'}
-            decoding="async"
+            // Se bajan todas las de la pagina: con `lazy`, dentro de una lista con scroll recien empezaban al asomar
+            loading="eager"
+            fetchPriority={priority ? 'high' : 'low'}
             onLoad={(e) => {
-              setRatio(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight || 1)
+              const size = e.currentTarget.naturalWidth / e.currentTarget.naturalHeight || 1
+              ratios.set(photo.photoUrl, size)
+              setRatio(size)
               setLoaded(true)
             }}
             style={video ? { filter: filterCss(video.filter) } : undefined}

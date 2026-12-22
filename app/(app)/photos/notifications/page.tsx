@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ArrowLeft, Bell, Loader2 } from 'lucide-react'
+import Photo from '@/components/app/Photo'
 import PushPrompt from '@/components/app/PushPrompt'
 import { REALTIME_EVENTS, useRealtime } from '@/components/app/RealtimeProvider'
 import StoryRing from '@/components/wall/StoryRing'
@@ -110,12 +111,11 @@ export default function NotificationsPage() {
                         </span>
                         <span className="text-xs text-ig-muted">{formatShortAgo(n.createdAt)}</span>
                       </p>
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
+                      <Photo
+                        width="avatar"
                         src={n.imageUrl}
                         alt=""
                         loading="lazy"
-                        decoding="async"
                         className="h-11 w-11 shrink-0 rounded-md bg-ig-soft object-cover"
                       />
                     </Link>
