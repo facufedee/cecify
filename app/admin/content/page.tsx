@@ -4,8 +4,9 @@ import { useEffect, useState } from 'react'
 import { Eye, Heart, MessageCircle, Trash2 } from 'lucide-react'
 import { btn, ConfirmDialog, EmptyState, ErrorNote, Modal, Spinner, useToast } from '@/components/admin/ui'
 import { adminJson, errorMessage } from '@/lib/admin-client'
-import type { AdminComment, AdminPhoto, AdminStory } from '@/lib/db/admin'
+import type { AdminComment, AdminMedia, AdminPhoto, AdminStory } from '@/lib/db/admin'
 import { formatShortAgo } from '@/lib/format'
+import { songLabel } from '@/lib/media'
 
 const PAGE = 24
 
@@ -29,13 +30,18 @@ function PhotoModal({
   notify: (m: string) => void
 }) {
   const [comments, setComments] = useState<AdminComment[] | null>(null)
+  const [media, setMedia] = useState<AdminMedia | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [confirm, setConfirm] = useState<'photo' | AdminComment | null>(null)
 
   useEffect(() => {
     let cancelled = false
-    adminJson<{ comments: AdminComment[] }>(`/api/admin/content/photos/${photo.id}`)
-      .then((d) => !cancelled && setComments(d.comments))
+    adminJson<{ comments: AdminComment[]; media: AdminMedia | null }>(`/api/admin/content/photos/${photo.id}`)
+      .then((d) => {
+        if (cancelled) return
+        setComments(d.comments)
+        setMedia(d.media)
+      })
       .catch((e) => !cancelled && setError(errorMessage(e)))
     return () => {
       cancelled = true
@@ -45,8 +51,20 @@ function PhotoModal({
   return (
     <Modal title={`Foto de ${photo.authorName}`} onClose={onClose} wide>
       <div className="grid gap-5 sm:grid-cols-2">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={photo.photoUrl} alt={photo.caption ?? `Foto de ${photo.authorName}`} className="max-h-[60dvh] w-full rounded-lg bg-neutral-100 object-contain" />
+        <div className="space-y-2">
+          {media?.videoUrl ? (
+            <video src={media.videoUrl} poster={photo.photoUrl} controls playsInline className="max-h-[60dvh] w-full rounded-lg bg-black object-contain" />
+          ) : (
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img src={photo.photoUrl} alt={photo.caption ?? `Foto de ${photo.authorName}`} className="max-h-[60dvh] w-full rounded-lg bg-neutral-100 object-contain" />
+          )}
+          {media?.song && (
+            <div className="text-xs text-neutral-500">
+              <p className="mb-1">Música: {songLabel(media.song)}</p>
+              <audio src={media.song.url} controls preload="none" className="w-full" />
+            </div>
+          )}
+        </div>
 
         <div className="space-y-4 text-sm">
           <div>

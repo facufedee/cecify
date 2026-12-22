@@ -117,6 +117,10 @@ Decisiones de diseño que conviene conocer:
 - **Invitados nuevos:** el numerito de *Invitados* cuenta quienes crearon su perfil después de `users.guests_seen_at`; se apaga al abrir la lista.
 - **Compartir publicaciones:** el avión de papel del muro la manda por chat (`messages.shared_photo_id`) o la pone en la historia propia
   (`stories.shared_photo_id`). Al borrar la original, el mensaje dice que ya no está y la historia desaparece.
+- **Reels y música:** un reel es una publicación común cuya foto es la portada; el video y la canción van en `photo_media`. El recorte, la
+  velocidad, el filtro y los textos se guardan como datos y se aplican al reproducir (`components/reels/ReelPlayer.tsx`). El archivo sube
+  directo al bucket `media` con una dirección firmada (`/api/media/upload`), hasta 50 MB; los de más de 30 MB se achican a 720p en el
+  celular y a los demás se les borra la ubicación (`lib/mp4.ts`). Las canciones las suben los invitados (`songs`) y las usan todos.
 - **Consignas de fotos:** `photo_prompts` y `photos.prompt_id`. Las abre una publicación del bot, por turno o desde *Casamiento*; la más
   nueva se ofrece arriba del muro durante 14 días y sus fotos se ven juntas en `/photos/c/[id]`.
 - **Bot de la fiesta:** `lib/bot.ts` decide qué y cuándo publica (cada 2 o 3 días), `lib/bot-image.tsx` dibuja la imagen y

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AnimatePresence } from 'framer-motion'
-import { Bell, Camera, Loader2, Plus, SquarePlus } from 'lucide-react'
+import { Bell, Camera, Clapperboard, Loader2, Plus, SquarePlus } from 'lucide-react'
 import PushPrompt from '@/components/app/PushPrompt'
 import OnlineDot from '@/components/chat/OnlineDot'
 import PostCard from '@/components/wall/PostCard'
@@ -175,6 +175,9 @@ export default function PhotosPage() {
           <h1 className="text-2xl font-bold tracking-tight">Lovify</h1>
         </div>
         <div className="flex items-center gap-5">
+          <Link href="/photos/reels" aria-label="Reels" className="tap relative">
+            <Clapperboard size={26} strokeWidth={1.75} />
+          </Link>
           <Link
             href="/photos/notifications"
             aria-label={newNotifications > 0 ? `Notificaciones, ${newNotifications} nuevas` : 'Notificaciones'}
@@ -323,6 +326,7 @@ export default function PhotosPage() {
             onClose={() => setCreateMenu(false)}
             actions={[
               { label: 'Publicación', onClick: () => router.push('/photos/new') },
+              { label: 'Reel (video)', onClick: () => router.push('/photos/reels/new') },
               { label: 'Historia', onClick: () => router.push('/stories/new') },
             ]}
           />

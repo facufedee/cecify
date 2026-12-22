@@ -303,6 +303,18 @@ export const adminListComments = async (actorId: string, photoId: string): Promi
   }))
 }
 
+export type AdminMedia = { videoUrl: string | null; song: { title: string; artist: string | null; url: string } | null }
+
+// El video y la musica de una publicacion (null = es una foto comun)
+export const adminPhotoMedia = async (actorId: string, photoId: string): Promise<AdminMedia | null> => {
+  const [r] = await callFn<{ video_url: string | null; song_title: string | null; song_artist: string | null; song_url: string | null }>(
+    'admin_photo_media',
+    { p_actor: actorId, p_photo: photoId }
+  )
+  if (!r) return null
+  return { videoUrl: r.video_url, song: r.song_url ? { title: r.song_title ?? '', artist: r.song_artist, url: r.song_url } : null }
+}
+
 // Devuelve la url de la foto borrada (el archivo queda en el storage) o null si no existia
 export const adminDeletePhoto = async (actorId: string, photoId: string) => {
   const [r] = await callFn<{ out_url: string }>('admin_delete_photo', { p_actor: actorId, p_photo: photoId })

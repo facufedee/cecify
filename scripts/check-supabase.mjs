@@ -79,6 +79,8 @@ const fnChecks = [
   ['list_photo_prompts', { p_user: NIL }, 'respuestas, reacciones y consignas'],
   ['share_photo_to_story', { p_user: NIL, p_photo: NIL, p_caption: '' }, 'compartir publicaciones'], // sin foto no crea nada
   ['count_new_guests', { p_user: NIL }, 'invitados nuevos y ultima vez en linea'],
+  ['list_photo_mentions', { p_user: NIL, p_photos: [] }, 'etiquetas, menciones y editar'],
+  ['list_songs', { p_user: NIL }, 'reels y musica'],
   ['wedding_of_user', { p_user_id: NIL }, 'casamiento de cada persona'],
 ]
 let schemaOk = true
@@ -111,6 +113,11 @@ const { data: bucket, error: bucketError } = await admin.storage.getBucket('prof
 if (bucketError || !bucket) bad('No existe el bucket profile-photos', 'Lo crea la primera migracion: aplicá las migraciones')
 else if (!bucket.public) bad('El bucket profile-photos no es publico (las fotos no se van a ver)')
 else ok('bucket profile-photos (publico)')
+
+const { data: media } = await admin.storage.getBucket('media')
+if (!media) bad('No existe el bucket media (videos y musica)', 'Lo crea la migracion de reels: aplicá las migraciones')
+else if (!media.public) bad('El bucket media no es publico (los videos no se van a ver)')
+else ok('bucket media (publico)')
 
 // ---- Clave publica ----
 section('Clave publica (la que podria tener cualquiera)')

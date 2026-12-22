@@ -1,7 +1,7 @@
 // Notificaciones de la app: me gusta, comentarios y respuestas (se calculan en la base, no hay tabla propia)
 import { callFn, iso } from '@/lib/db/core'
 
-export type NotificationKind = 'photo_like' | 'comment' | 'reply' | 'comment_like' | 'story_reply' | 'photo_tag' | 'story_mention'
+export type NotificationKind = 'photo_like' | 'comment' | 'reply' | 'comment_like' | 'story_reply' | 'photo_tag' | 'photo_mention' | 'story_mention'
 
 export type AppNotification = {
   key: string

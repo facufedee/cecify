@@ -20,6 +20,8 @@ export const notificationText = (n: Pick<AppNotification, 'kind' | 'actorName' |
       return { before: '', name: n.actorName, after: `respondió a tu historia${quote}` }
     case 'photo_tag':
       return { before: '', name: n.actorName, after: 'te etiquetó en una publicación' }
+    case 'photo_mention':
+      return { before: '', name: n.actorName, after: `te mencionó en una publicación${quote}` }
     case 'story_mention':
       return { before: '', name: n.actorName, after: 'te mencionó en su historia' }
   }
@@ -33,5 +35,5 @@ export const storyHref = (authorId: string, storyId: string) => `/photos/u/${aut
 export const notificationHref = (n: Pick<AppNotification, 'key' | 'kind' | 'actorId' | 'photoId'>) => {
   if (n.kind === 'story_mention') return storyHref(n.actorId, n.key.slice(3))
   if (!n.photoId) return '/profile'
-  return `/photos/p/${n.photoId}${n.kind === 'photo_like' || n.kind === 'photo_tag' ? '' : '?comments=1'}`
+  return `/photos/p/${n.photoId}${['photo_like', 'photo_tag', 'photo_mention'].includes(n.kind) ? '' : '?comments=1'}`
 }

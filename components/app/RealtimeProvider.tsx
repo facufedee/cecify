@@ -109,11 +109,13 @@ export default function RealtimeProvider({ children }: { children: React.ReactNo
         title:
           data.kind === 'tag'
             ? `${data.name} te etiquetó en una publicación`
-            : data.kind === 'reply'
-              ? `${data.name} respondió tu comentario`
-              : `${data.name} comentó tu foto`,
+            : data.kind === 'mention'
+              ? `${data.name} te mencionó en una publicación`
+              : data.kind === 'reply'
+                ? `${data.name} respondió tu comentario`
+                : `${data.name} comentó tu foto`,
         hint: data.preview,
-        href: `/photos/p/${data.photoId}${data.kind === 'tag' ? '' : '?comments=1'}`,
+        href: `/photos/p/${data.photoId}${data.kind === 'tag' || data.kind === 'mention' ? '' : '?comments=1'}`,
       })
     }
     const onStoryReply = (data: { name: string; preview: string; kind?: string; authorId?: string; storyId: string }) => {

@@ -1,6 +1,9 @@
 // Muro de fotos y comentarios
 import { callFn, iso } from '@/lib/db/core'
+import { listPhotoMedia, NO_MEDIA, type PhotoMedia } from '@/lib/db/media'
 import { getAuthor } from '@/lib/db/profiles'
+import type { MediaInput } from '@/lib/media'
+import type { Mention } from '@/lib/mentions'
 import type { Tag, TagInput } from '@/lib/tags'
 
 export type WallPhoto = {
@@ -8,7 +11,7 @@ export type WallPhoto = {
   authorId: string
   authorName: string
   authorPhoto: string
-  photoUrl: string
+  photoUrl: string // si es un reel, su portada
   caption: string | null
   likesCount: number
   commentsCount: number
@@ -16,7 +19,8 @@ export type WallPhoto = {
   createdAt: string
   prompt: { id: string; text: string } | null // la consigna a la que responde
   tags: Tag[] // personas etiquetadas
-}
+  mentions: Mention[] // con @ en el texto
+} & PhotoMedia
 
 type WallPhotoRow = {
   photo_id: string
@@ -33,7 +37,7 @@ type WallPhotoRow = {
   prompt_body: string | null
 }
 
-const toWallPhoto = (r: WallPhotoRow, tags: Tag[]): WallPhoto => ({
+const toWallPhoto = (r: WallPhotoRow, tags: Tag[], mentions: Mention[], media: PhotoMedia): WallPhoto => ({
   id: r.photo_id,
   authorId: r.author_id,
   authorName: r.author_name,
@@ -46,16 +50,30 @@ const toWallPhoto = (r: WallPhotoRow, tags: Tag[]): WallPhoto => ({
   createdAt: iso(r.created_at),
   prompt: r.prompt_id ? { id: r.prompt_id, text: r.prompt_body ?? '' } : null,
   tags,
+  mentions,
+  ...media,
 })
 
 export type TagRow = { tag_user: string; tag_name: string; tag_x: number; tag_y: number }
 export const toTag = (r: TagRow): Tag => ({ userId: r.tag_user, name: r.tag_name, x: r.tag_x, y: r.tag_y })
 
-// Completa las publicaciones con sus etiquetas (una sola consulta para toda la pagina)
-const withTags = async (userId: string, rows: WallPhotoRow[]): Promise<WallPhoto[]> => {
+// Completa las publicaciones con sus etiquetas, menciones, video y musica (una consulta de cada una para toda la pagina)
+const complete = async (userId: string, rows: WallPhotoRow[]): Promise<WallPhoto[]> => {
   if (rows.length === 0) return []
-  const tags = await callFn<TagRow & { photo_id: string }>('list_photo_tags', { p_user: userId, p_photos: rows.map((r) => r.photo_id) })
-  return rows.map((r) => toWallPhoto(r, tags.filter((t) => t.photo_id === r.photo_id).map(toTag)))
+  const args = { p_user: userId, p_photos: rows.map((r) => r.photo_id) }
+  const [tags, mentions, media] = await Promise.all([
+    callFn<TagRow & { photo_id: string }>('list_photo_tags', args),
+    callFn<{ photo_id: string; mention_user: string; mention_label: string }>('list_photo_mentions', args),
+    listPhotoMedia(userId, args.p_photos),
+  ])
+  return rows.map((r) =>
+    toWallPhoto(
+      r,
+      tags.filter((t) => t.photo_id === r.photo_id).map(toTag),
+      mentions.filter((m) => m.photo_id === r.photo_id).map((m) => ({ userId: m.mention_user, name: m.mention_label })),
+      media.get(r.photo_id) ?? NO_MEDIA
+    )
+  )
 }
 
 export const listPhotos = async (
@@ -70,12 +88,19 @@ export const listPhotos = async (
     p_photo: opts.photo ?? null,
     p_prompt: opts.prompt ?? null,
   })
-  return withTags(userId, rows)
+  return complete(userId, rows)
 }
+
+// Reels, los mas nuevos primero. `song` = los que usan esa cancion.
+export const listReels = async (userId: string, opts: { before?: string; song?: string; limit?: number } = {}) =>
+  complete(
+    userId,
+    await callFn<WallPhotoRow>('list_reels', { p_user: userId, p_before: opts.before ?? null, p_song: opts.song ?? null, p_limit: opts.limit ?? 8 })
+  )
 
 // Publicaciones donde etiquetaron a `target`
 export const listTaggedPhotos = async (userId: string, target: string, limit = 60) =>
-  withTags(userId, await callFn<WallPhotoRow>('list_tagged_photos', { p_user: userId, p_target: target, p_limit: limit }))
+  complete(userId, await callFn<WallPhotoRow>('list_tagged_photos', { p_user: userId, p_target: target, p_limit: limit }))
 
 // El muro mezclado: cada `seed` da un orden distinto y estable. `next` = desde donde pedir la pagina siguiente.
 export const listShuffledPhotos = async (userId: string, seed: string, opts: { after?: string; limit?: number } = {}) => {
@@ -85,18 +110,44 @@ export const listShuffledPhotos = async (userId: string, seed: string, opts: { a
     p_after: opts.after ?? null,
     p_limit: opts.limit ?? 12,
   })
-  return { photos: await withTags(userId, rows), next: rows.at(-1)?.sort_key ?? null }
+  return { photos: await complete(userId, rows), next: rows.at(-1)?.sort_key ?? null }
 }
 
-export const createPhoto = async (userId: string, url: string, caption: string, promptId?: string, tags: TagInput[] = []) => {
-  const [r] = await callFn<{ new_photo_id: string }>('create_photo', {
-    p_user: userId,
-    p_url: url,
-    p_caption: caption,
-    p_prompt: promptId ?? null,
-    p_tags: tags,
-  })
+export const createPhoto = async (
+  userId: string,
+  url: string,
+  caption: string,
+  promptId?: string,
+  tags: TagInput[] = [],
+  mentions: string[] = [],
+  { video, song }: MediaInput = { video: null, song: null }
+) => {
+  const post = { p_user: userId, p_url: url, p_caption: caption, p_prompt: promptId ?? null, p_tags: tags, p_mentions: mentions }
+  const { url: videoUrl = null, ...clip } = video ?? {}
+  const [r] = await (video || song
+    ? callFn<{ new_photo_id: string }>('create_media_photo', {
+        ...post,
+        p_video: videoUrl,
+        p_clip: video ? clip : null,
+        p_song: song?.id ?? null,
+        p_song_start: song?.start ?? 0,
+      })
+    : callFn<{ new_photo_id: string }>('create_photo', post))
   return (await listPhotos(userId, { photo: r.new_photo_id }))[0]
+}
+
+// Cambia el texto y las etiquetas. null = no existe o no es del usuario. `tagged` y `mentioned` = los que se sumaron.
+export const updatePhoto = async (userId: string, photoId: string, caption: string, tags: TagInput[], mentions: string[]) => {
+  const [r] = await callFn<{ out_tagged: string[]; out_mentioned: string[] }>('update_photo', {
+    p_user: userId,
+    p_photo: photoId,
+    p_caption: caption,
+    p_tags: tags,
+    p_mentions: mentions,
+  })
+  if (!r) return null
+  const [photo] = await listPhotos(userId, { photo: photoId, limit: 1 })
+  return photo ? { photo, tagged: r.out_tagged, mentioned: r.out_mentioned } : null
 }
 
 // Me quita de una publicacion donde me etiquetaron

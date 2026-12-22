@@ -30,6 +30,8 @@ describe('notificaciones', () => {
 
   it('etiquetas y menciones: llevan a la foto y a la historia', () => {
     expect(text('photo_tag')).toBe('Ana te etiquetó en una publicación')
+    expect(text('photo_mention', 1, 'hola @Bru')).toBe('Ana te mencionó en una publicación: hola @Bru')
+    expect(href({ kind: 'photo_mention', photoId: 'x' })).toBe('/photos/p/x')
     expect(text('story_mention')).toBe('Ana te mencionó en su historia')
     expect(href({ kind: 'photo_tag', photoId: 'x' })).toBe('/photos/p/x')
     expect(href({ kind: 'story_mention', key: 'sm:h1' })).toBe('/photos/u/ana?story=h1')

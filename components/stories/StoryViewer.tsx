@@ -14,6 +14,7 @@ import { useSafety } from '@/components/safety/useSafety'
 import CoupleBadge from '@/components/wedding/CoupleBadge'
 import { authFetch } from '@/lib/client-auth'
 import { formatShortAgo } from '@/lib/format'
+import { holdMedia } from '@/lib/sound'
 import type { Story, StoryAuthor, StoryReply, StoryViewerInfo } from '@/lib/db'
 
 const DURATION = 5000 // ms por historia
@@ -49,6 +50,8 @@ export default function StoryViewer({
   const [error, setError] = useState<string | null>(null)
   // Bloquear a quien publico la historia cierra el visor
   const safety = useSafety({ onBlocked: () => onClose() })
+
+  useEffect(() => holdMedia(), []) // que no siga sonando el muro de atras
 
   const goLast = useRef(false) // al retroceder de autor, arrancar por su ultima historia
   const elapsedRef = useRef(0)

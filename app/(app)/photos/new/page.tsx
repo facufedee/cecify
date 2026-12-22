@@ -1,18 +1,23 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Camera, ChevronRight, Loader2, UserRound, X } from 'lucide-react'
+import { AnimatePresence } from 'framer-motion'
+import { Camera, ChevronRight, Loader2, Music2, X } from 'lucide-react'
+import SongPicker from '@/components/reels/SongPicker'
+import CaptionInput from '@/components/tags/CaptionInput'
 import PhotoTagger from '@/components/tags/PhotoTagger'
+import TagRow from '@/components/tags/TagRow'
 import StoryRing from '@/components/wall/StoryRing'
 import PhotoEditor from '@/components/photo/PhotoEditor'
 import { authFetch } from '@/lib/client-auth'
 import { POST_ASPECTS, uploadPhoto } from '@/lib/client-photo'
 import type { PhotoPrompt } from '@/lib/db'
+import { songLabel, type SongUse } from '@/lib/media'
+import { mentionedIds, type Mention } from '@/lib/mentions'
 import { currentPrompt } from '@/lib/prompts'
 import { toTagInputs, type Tag } from '@/lib/tags'
-
-const CAPTION_MAX = 300
 
 export default function NewPostPage() {
   const router = useRouter()
@@ -43,8 +48,11 @@ export default function NewPostPage() {
       .catch(() => {})
   }, [])
 
+  const [people, setPeople] = useState<Mention[]>([])
   const [tags, setTags] = useState<Tag[]>([])
   const [tagging, setTagging] = useState(false)
+  const [song, setSong] = useState<SongUse | null>(null)
+  const [pickingSong, setPickingSong] = useState(false)
   const [editing, setEditing] = useState<File | null>(null) // foto que se esta encuadrando
   const [sourceFile, setSourceFile] = useState<File | null>(null) // la original, para volver a editarla
 
@@ -77,7 +85,7 @@ export default function NewPostPage() {
       const res = await authFetch('/api/photos', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ photoUrl: uploaded.url, caption, promptId: joining ? prompt?.id : undefined, tags: toTagInputs(tags) }),
+        body: JSON.stringify({ photoUrl: uploaded.url, caption, promptId: joining ? prompt?.id : undefined, tags: toTagInputs(tags), mentions: mentionedIds(caption, people), song: song ? { id: song.id, start: song.start } : undefined }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error ?? 'No se pudo publicar')
@@ -171,36 +179,28 @@ export default function NewPostPage() {
           </div>
         )}
 
+        {uploaded && <TagRow tags={tags} disabled={uploading} onClick={() => setTagging(true)} />}
         {uploaded && (
           <button
             type="button"
-            onClick={() => setTagging(true)}
-            disabled={uploading}
-            className="mt-3 flex w-full items-center gap-3 border-y border-ig-soft px-4 py-3 text-left text-sm active:bg-ig-soft disabled:opacity-50"
+            onClick={() => setPickingSong(true)}
+            className="flex w-full items-center gap-3 border-b border-ig-soft px-4 py-3 text-left text-sm active:bg-ig-soft"
           >
-            <UserRound size={20} aria-hidden />
-            <span className="shrink-0 font-semibold">Etiquetar personas</span>
-            <span className="min-w-0 flex-1 truncate text-right text-ig-muted">{tags.map((t) => t.name).join(', ')}</span>
+            <Music2 size={20} aria-hidden />
+            <span className="shrink-0 font-semibold">Agregar música</span>
+            <span className="min-w-0 flex-1 truncate text-right text-ig-muted">{song ? songLabel(song) : ''}</span>
             <ChevronRight size={18} aria-hidden className="shrink-0 text-ig-muted" />
           </button>
+        )}
+        {!uploaded && !uploading && (
+          <Link href={`/photos/reels/new${joining && prompt ? `?prompt=${prompt.id}` : ''}`} className="block py-3 text-center text-sm font-semibold text-ig-link">
+            Subir un video
+          </Link>
         )}
 
         <div className="flex gap-3 px-4 py-4">
           <StoryRing src={myPhoto} size={36} ring={false} />
-          <div className="min-w-0 flex-1">
-            <textarea
-              value={caption}
-              onChange={(e) => setCaption(e.target.value)}
-              maxLength={CAPTION_MAX}
-              rows={4}
-              placeholder="Escribe un epígrafe..."
-              aria-label="Epígrafe"
-              className="w-full resize-none bg-transparent text-sm outline-none placeholder:text-ig-muted"
-            />
-            <p className="text-right text-xs text-ig-muted">
-              {caption.length}/{CAPTION_MAX}
-            </p>
-          </div>
+          <CaptionInput value={caption} onChange={setCaption} setPeople={setPeople} />
         </div>
 
         {error && (
@@ -210,6 +210,9 @@ export default function NewPostPage() {
         )}
       </div>
       {tagging && uploaded && <PhotoTagger src={uploaded.preview} tags={tags} onChange={setTags} onClose={() => setTagging(false)} />}
+      <AnimatePresence>
+        {pickingSong && <SongPicker key="songs" value={song} onPick={setSong} onClose={() => setPickingSong(false)} />}
+      </AnimatePresence>
       {editing && (
         <PhotoEditor
           file={editing}
