@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { authFetch, getToken } from '@/lib/client-auth'
+import { storyHref } from '@/lib/notification-text'
 import { connectSocket, disconnectSocket } from '@/lib/socket'
 
 // Eventos del socket reenviados a la ventana para que cada pantalla escuche lo que le interesa
@@ -105,14 +106,22 @@ export default function RealtimeProvider({ children }: { children: React.ReactNo
       emit(REALTIME_EVENTS.photoComment, data)
       void refreshUnread()
       showToast({
-        title: data.kind === 'reply' ? `${data.name} respondió tu comentario` : `${data.name} comentó tu foto`,
+        title:
+          data.kind === 'tag'
+            ? `${data.name} te etiquetó en una publicación`
+            : data.kind === 'reply'
+              ? `${data.name} respondió tu comentario`
+              : `${data.name} comentó tu foto`,
         hint: data.preview,
-        href: `/photos/p/${data.photoId}?comments=1`,
+        href: `/photos/p/${data.photoId}${data.kind === 'tag' ? '' : '?comments=1'}`,
       })
     }
-    const onStoryReply = (data: { name: string; preview: string }) => {
+    const onStoryReply = (data: { name: string; preview: string; kind?: string; authorId?: string; storyId: string }) => {
       emit(REALTIME_EVENTS.storyReply, data)
       void refreshUnread()
+      if (data.kind === 'mention' && data.authorId) {
+        return showToast({ title: `${data.name} te mencionó en su historia`, hint: data.preview, href: storyHref(data.authorId, data.storyId) })
+      }
       showToast({ title: `${data.name} respondió a tu historia`, hint: data.preview, href: '/photos/notifications' })
     }
 

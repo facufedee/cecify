@@ -1,7 +1,10 @@
+import { after } from 'next/server'
 import { getAuth, unauthorized } from '@/lib/api-auth'
 import { createStory, listStories, listStoryRings } from '@/lib/db'
 import { rateLimit } from '@/lib/rate-limit'
 import { isOwnPhotoUrl } from '@/lib/storage'
+import { notifyMentioned } from '@/lib/tag-notify'
+import { MAX_MENTIONS, parseTags } from '@/lib/tags'
 import { UUID_RE } from '@/lib/validators'
 
 const CAPTION_MAX = 150
@@ -45,17 +48,21 @@ export async function POST(req: Request) {
     return Response.json({ error: 'Body inválido' }, { status: 400 })
   }
 
-  const { photoUrl, caption } = (body ?? {}) as { photoUrl?: unknown; caption?: unknown }
+  const { photoUrl, caption, mentions: rawMentions } = (body ?? {}) as Record<string, unknown>
   if (typeof photoUrl !== 'string' || !isOwnPhotoUrl(photoUrl, auth.userId)) {
     return Response.json({ error: 'Foto inválida' }, { status: 400 })
   }
+  const mentions = parseTags(rawMentions, MAX_MENTIONS)
+  if (!mentions) return Response.json({ error: 'Menciones inválidas' }, { status: 400 })
   const text = typeof caption === 'string' ? caption.trim() : ''
   if (text.length > CAPTION_MAX) {
     return Response.json({ error: `El texto admite hasta ${CAPTION_MAX} caracteres` }, { status: 400 })
   }
 
   try {
-    return Response.json({ story: await createStory(auth.userId, photoUrl, text) })
+    const story = await createStory(auth.userId, photoUrl, text, mentions)
+    after(() => notifyMentioned(auth.userId, story.id, story.mentions))
+    return Response.json({ story })
   } catch (error) {
     console.error('stories/create error:', error)
     return Response.json({ error: 'Error del servidor' }, { status: 500 })

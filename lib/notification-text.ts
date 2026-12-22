@@ -18,11 +18,20 @@ export const notificationText = (n: Pick<AppNotification, 'kind' | 'actorName' |
       return { before: '', name: n.actorName, after: `respondió tu comentario${quote}` }
     case 'story_reply':
       return { before: '', name: n.actorName, after: `respondió a tu historia${quote}` }
+    case 'photo_tag':
+      return { before: '', name: n.actorName, after: 'te etiquetó en una publicación' }
+    case 'story_mention':
+      return { before: '', name: n.actorName, after: 'te mencionó en su historia' }
   }
 }
 
-// Las de historias llevan al perfil propio, desde donde se abre la historia si sigue vigente
-export const notificationHref = (n: Pick<AppNotification, 'kind' | 'photoId'>) => {
+// Abre esa historia en el perfil de quien la publico
+export const storyHref = (authorId: string, storyId: string) => `/photos/u/${authorId}?story=${storyId}`
+
+// Las respuestas a historias llevan al perfil propio, desde donde se abre la historia si sigue vigente.
+// En las menciones la historia viene en la clave: "sm:<id>".
+export const notificationHref = (n: Pick<AppNotification, 'key' | 'kind' | 'actorId' | 'photoId'>) => {
+  if (n.kind === 'story_mention') return storyHref(n.actorId, n.key.slice(3))
   if (!n.photoId) return '/profile'
-  return `/photos/p/${n.photoId}${n.kind === 'photo_like' ? '' : '?comments=1'}`
+  return `/photos/p/${n.photoId}${n.kind === 'photo_like' || n.kind === 'photo_tag' ? '' : '?comments=1'}`
 }

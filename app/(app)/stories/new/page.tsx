@@ -2,11 +2,15 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Camera, Loader2, X } from 'lucide-react'
+import { AnimatePresence } from 'framer-motion'
+import { AtSign, Camera, Loader2, X } from 'lucide-react'
 import PhotoEditor from '@/components/photo/PhotoEditor'
 import StoryImage from '@/components/stories/StoryImage'
+import { MentionEditor } from '@/components/tags/MentionStickers'
+import PersonPicker from '@/components/tags/PersonPicker'
 import { authFetch } from '@/lib/client-auth'
 import { STORY_ASPECTS, uploadPhoto } from '@/lib/client-photo'
+import { MAX_MENTIONS, toTagInputs, type Tag } from '@/lib/tags'
 
 const CAPTION_MAX = 150
 
@@ -16,6 +20,8 @@ export default function NewStoryPage() {
   const [uploading, setUploading] = useState(false)
   const [caption, setCaption] = useState('')
   const [sharing, setSharing] = useState(false)
+  const [mentions, setMentions] = useState<Tag[]>([])
+  const [picking, setPicking] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const [editing, setEditing] = useState<File | null>(null) // foto que se esta encuadrando
@@ -49,7 +55,7 @@ export default function NewStoryPage() {
       const res = await authFetch('/api/stories', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ photoUrl: uploaded.url, caption }),
+        body: JSON.stringify({ photoUrl: uploaded.url, caption, mentions: toTagInputs(mentions) }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error ?? 'No se pudo publicar la historia')
@@ -79,6 +85,7 @@ export default function NewStoryPage() {
       {uploaded && (
         <StoryImage src={uploaded.preview} alt="Vista previa de la historia" />
       )}
+      {uploaded && <MentionEditor mentions={mentions} onChange={setMentions} />}
       <div className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/60 to-transparent" />
       {uploaded && <div className="pointer-events-none absolute inset-x-0 bottom-0 h-56 bg-gradient-to-t from-black/70 to-transparent" />}
 
@@ -126,6 +133,14 @@ export default function NewStoryPage() {
 
       {uploaded && (
         <div className="relative z-10 mt-auto space-y-3 px-4 pb-5">
+          <button
+            type="button"
+            onClick={() => setPicking(true)}
+            disabled={mentions.length >= MAX_MENTIONS}
+            className="mx-auto flex items-center gap-1.5 rounded-full bg-black/45 px-4 py-2 text-sm font-semibold backdrop-blur-sm disabled:opacity-50"
+          >
+            <AtSign size={17} aria-hidden /> Mencionar a alguien
+          </button>
           {uploading && (
             <p className="flex items-center justify-center gap-2 text-sm">
               <Loader2 size={16} className="animate-spin" /> Subiendo…
@@ -166,6 +181,22 @@ export default function NewStoryPage() {
           onDone={onEdited}
         />
       )}
+
+      <AnimatePresence>
+        {picking && (
+          <PersonPicker
+            key="picker"
+            title="Mencionar a alguien"
+            exclude={mentions.map((m) => m.userId)}
+            onClose={() => setPicking(false)}
+            onPick={(g) => {
+              // Cada una un poco mas abajo que la anterior, para que no se tapen; despues se arrastran
+              setMentions([...mentions, { userId: g.userId, name: g.name, x: 0.5, y: 0.3 + (mentions.length % 5) * 0.08 }])
+              setPicking(false)
+            }}
+          />
+        )}
+      </AnimatePresence>
 
       {!uploaded && error && (
         <p role="alert" className="relative z-10 px-6 pb-6 text-center text-sm">

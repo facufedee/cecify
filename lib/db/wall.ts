@@ -1,6 +1,7 @@
 // Muro de fotos y comentarios
 import { callFn, iso } from '@/lib/db/core'
 import { getAuthor } from '@/lib/db/profiles'
+import type { Tag, TagInput } from '@/lib/tags'
 
 export type WallPhoto = {
   id: string
@@ -14,6 +15,7 @@ export type WallPhoto = {
   likedByMe: boolean
   createdAt: string
   prompt: { id: string; text: string } | null // la consigna a la que responde
+  tags: Tag[] // personas etiquetadas
 }
 
 type WallPhotoRow = {
@@ -31,7 +33,7 @@ type WallPhotoRow = {
   prompt_body: string | null
 }
 
-const toWallPhoto = (r: WallPhotoRow): WallPhoto => ({
+const toWallPhoto = (r: WallPhotoRow, tags: Tag[]): WallPhoto => ({
   id: r.photo_id,
   authorId: r.author_id,
   authorName: r.author_name,
@@ -43,7 +45,18 @@ const toWallPhoto = (r: WallPhotoRow): WallPhoto => ({
   likedByMe: r.liked_by_me,
   createdAt: iso(r.created_at),
   prompt: r.prompt_id ? { id: r.prompt_id, text: r.prompt_body ?? '' } : null,
+  tags,
 })
+
+export type TagRow = { tag_user: string; tag_name: string; tag_x: number; tag_y: number }
+export const toTag = (r: TagRow): Tag => ({ userId: r.tag_user, name: r.tag_name, x: r.tag_x, y: r.tag_y })
+
+// Completa las publicaciones con sus etiquetas (una sola consulta para toda la pagina)
+const withTags = async (userId: string, rows: WallPhotoRow[]): Promise<WallPhoto[]> => {
+  if (rows.length === 0) return []
+  const tags = await callFn<TagRow & { photo_id: string }>('list_photo_tags', { p_user: userId, p_photos: rows.map((r) => r.photo_id) })
+  return rows.map((r) => toWallPhoto(r, tags.filter((t) => t.photo_id === r.photo_id).map(toTag)))
+}
 
 export const listPhotos = async (
   userId: string,
@@ -57,8 +70,12 @@ export const listPhotos = async (
     p_photo: opts.photo ?? null,
     p_prompt: opts.prompt ?? null,
   })
-  return rows.map(toWallPhoto)
+  return withTags(userId, rows)
 }
+
+// Publicaciones donde etiquetaron a `target`
+export const listTaggedPhotos = async (userId: string, target: string, limit = 60) =>
+  withTags(userId, await callFn<WallPhotoRow>('list_tagged_photos', { p_user: userId, p_target: target, p_limit: limit }))
 
 // El muro mezclado: cada `seed` da un orden distinto y estable. `next` = desde donde pedir la pagina siguiente.
 export const listShuffledPhotos = async (userId: string, seed: string, opts: { after?: string; limit?: number } = {}) => {
@@ -68,17 +85,23 @@ export const listShuffledPhotos = async (userId: string, seed: string, opts: { a
     p_after: opts.after ?? null,
     p_limit: opts.limit ?? 12,
   })
-  return { photos: rows.map(toWallPhoto), next: rows.at(-1)?.sort_key ?? null }
+  return { photos: await withTags(userId, rows), next: rows.at(-1)?.sort_key ?? null }
 }
 
-export const createPhoto = async (userId: string, url: string, caption: string, promptId?: string) => {
+export const createPhoto = async (userId: string, url: string, caption: string, promptId?: string, tags: TagInput[] = []) => {
   const [r] = await callFn<{ new_photo_id: string }>('create_photo', {
     p_user: userId,
     p_url: url,
     p_caption: caption,
     p_prompt: promptId ?? null,
+    p_tags: tags,
   })
   return (await listPhotos(userId, { photo: r.new_photo_id }))[0]
+}
+
+// Me quita de una publicacion donde me etiquetaron
+export const removePhotoTag = async (userId: string, photoId: string) => {
+  await callFn('remove_photo_tag', { p_user: userId, p_photo: photoId })
 }
 
 // Devuelve la url borrada (para limpiar el archivo) o null si no existe / no es del usuario

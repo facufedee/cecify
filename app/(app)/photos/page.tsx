@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AnimatePresence } from 'framer-motion'
 import { Bell, Camera, Loader2, Plus, SquarePlus } from 'lucide-react'
+import PushPrompt from '@/components/app/PushPrompt'
 import OnlineDot from '@/components/chat/OnlineDot'
 import PostCard from '@/components/wall/PostCard'
 import PromptBanner from '@/components/wall/PromptBanner'
@@ -256,6 +257,7 @@ export default function PhotosPage() {
           </ul>
         )}
 
+        <PushPrompt />
         {prompt && <PromptBanner prompt={prompt} />}
 
         {!loaded && (

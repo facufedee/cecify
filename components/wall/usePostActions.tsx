@@ -64,6 +64,22 @@ export function usePostActions(photos: WallPhoto[], setPhotos: Dispatch<SetState
     [setPhotos]
   )
 
+  // Me quito de una publicacion donde me etiquetaron
+  const untagMe = useCallback(
+    async (photo: WallPhoto) => {
+      setMenuFor(null)
+      try {
+        const res = await authFetch(`/api/photos/${photo.id}/tag`, { method: 'DELETE' })
+        if (!res.ok) throw new Error()
+        patch(photo.id, { tags: photo.tags.filter((t) => t.userId !== myId) })
+      } catch {
+        setError('No se pudo quitar la etiqueta')
+        setTimeout(() => setError(null), 3500)
+      }
+    },
+    [patch, myId]
+  )
+
   const openAuthor = useCallback(
     (authorId: string) => router.push(authorId === myId ? '/profile' : `/photos/u/${authorId}`),
     [router, myId]
@@ -115,6 +131,9 @@ export function usePostActions(photos: WallPhoto[], setPhotos: Dispatch<SetState
               menuFor.authorId === myId
                 ? [{ label: 'Eliminar', destructive: true, onClick: () => setConfirmDelete(menuFor) }]
                 : [
+                    ...(menuFor.tags.some((t) => t.userId === myId)
+                      ? [{ label: 'Quitarme de la publicación', destructive: true, onClick: () => void untagMe(menuFor) }]
+                      : []),
                     {
                       label: 'Reportar',
                       destructive: true,

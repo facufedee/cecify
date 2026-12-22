@@ -3,7 +3,8 @@
 import { useRef, useState } from 'react'
 import Link from 'next/link'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Heart, MessageCircle, MoreHorizontal, Send } from 'lucide-react'
+import { Heart, MessageCircle, MoreHorizontal, Send, UserRound } from 'lucide-react'
+import TagBubbles from '@/components/tags/TagBubbles'
 import StoryRing from '@/components/wall/StoryRing'
 import { usePinchZoom } from '@/components/wall/usePinchZoom'
 import CoupleBadge from '@/components/wedding/CoupleBadge'
@@ -23,18 +24,22 @@ type Props = {
 
 const DOUBLE_TAP_MS = 300
 const CAPTION_CLAMP = 90
+const MAX_HEIGHT = '36rem' // el mismo max-h-[36rem] de la foto
 
 export default function PostCard({ photo, priority = false, hidePrompt = false, onLike, onOpenComments, onShare, onOpenMenu, onOpenAuthor }: Props) {
   const [burst, setBurst] = useState(0)
   const [expanded, setExpanded] = useState(false)
   const [loaded, setLoaded] = useState(false)
+  const [ratio, setRatio] = useState(1) // ancho / alto de la foto
+  const [showTags, setShowTags] = useState(false)
   const [error, setError] = useState(false)
   const lastTap = useRef(0)
   const photoBox = useRef<HTMLDivElement>(null)
   usePinchZoom(photoBox)
 
-  // Doble toque sobre la foto = me gusta (no lo quita si ya estaba)
+  // Un toque muestra u oculta las etiquetas; dos = me gusta (no lo quita si ya estaba) y las etiquetas quedan como estaban
   const onPhotoTap = () => {
+    setShowTags((v) => !v)
     const now = Date.now()
     if (now - lastTap.current < DOUBLE_TAP_MS) {
       lastTap.current = 0
@@ -100,12 +105,37 @@ export default function PostCard({ photo, priority = false, hidePrompt = false, 
             loading={priority ? 'eager' : 'lazy'}
             fetchPriority={priority ? 'high' : 'auto'}
             decoding="async"
-            onLoad={() => setLoaded(true)}
+            onLoad={(e) => {
+              setRatio(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight || 1)
+              setLoaded(true)
+            }}
             onError={() => setError(true)}
             className={`max-h-[36rem] w-full object-contain transition-opacity duration-300 ${
               loaded ? 'opacity-100' : 'absolute inset-0 h-full w-full opacity-0'
             }`}
           />
+        )}
+        {loaded && !error && photo.tags.length > 0 && (
+          <>
+            {showTags && (
+              // Del tamaño de la foto, que si es muy alta no ocupa todo el ancho
+              <div className="absolute inset-y-0 left-1/2 -translate-x-1/2" style={{ width: `min(100%, calc(${MAX_HEIGHT} * ${ratio}))` }}>
+                <TagBubbles tags={photo.tags} onTag={onOpenAuthor} />
+              </div>
+            )}
+            <button
+              type="button"
+              aria-label={showTags ? 'Ocultar personas etiquetadas' : 'Ver personas etiquetadas'}
+              aria-pressed={showTags}
+              onClick={(e) => {
+                e.stopPropagation()
+                setShowTags((v) => !v)
+              }}
+              className="tap absolute bottom-3 left-3 flex h-7 w-7 items-center justify-center rounded-full bg-black/70 text-white"
+            >
+              <UserRound size={15} fill="currentColor" />
+            </button>
+          </>
         )}
         <AnimatePresence>
           {burst > 0 && (
