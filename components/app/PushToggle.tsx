@@ -11,8 +11,8 @@ export default function PushToggle() {
   const canToggle = state === 'on' || state === 'off'
 
   const hint = {
-    on: 'Te avisamos de mensajes y matches nuevos cuando no tengas la app abierta.',
-    off: 'Enterate de mensajes y matches nuevos aunque no tengas la app abierta.',
+    on: 'Te avisamos de mensajes, matches, etiquetas y comentarios cuando no tengas la app abierta.',
+    off: 'Enterate de mensajes, matches, etiquetas y comentarios aunque no tengas la app abierta.',
     blocked: 'Las bloqueaste en tu navegador. Para activarlas, permitilas desde la configuración del sitio.',
     'needs-install': 'En iPhone funcionan con la app instalada: en Safari tocá Compartir y "Agregar a pantalla de inicio".',
     unsupported: 'Este navegador no permite notificaciones.',

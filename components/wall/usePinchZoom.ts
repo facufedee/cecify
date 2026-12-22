@@ -1,15 +1,15 @@
 'use client'
 
 import { useEffect, type RefObject } from 'react'
-import { pinchOf, pinchTransform, type Pinch } from '@/lib/pinch'
+import { NO_ZOOM, pinchOfAll, pinchTransform, type Pinch, type Zoom } from '@/lib/pinch'
 
 const RETURN_MS = 220
 const BACKDROP_MAX = 0.75
 
-const readPinch = (t: TouchList): Pinch =>
-  pinchOf({ x: t[0].clientX, y: t[0].clientY }, { x: t[1].clientX, y: t[1].clientY })
+const readPinch = (touches: Touch[]): Pinch => pinchOfAll(touches.map((t) => ({ x: t.clientX, y: t.clientY })))
 
-// Zoom de las fotos del muro: abrir dos dedos sobre la foto la agranda y al soltar vuelve sola a su tamaño.
+// Zoom de las fotos (muro, perfil y chat): abrir dos dedos sobre la foto la agranda. Mientras quede un dedo apoyado
+// sigue agrandada y ese dedo la mueve; al soltar todos vuelve sola a su tamaño.
 // Se agranda una copia puesta sobre toda la pantalla, porque la lista con scroll recortaria la original.
 // Los eventos van a mano (no con onTouch* de React) porque hace falta poder frenar el scroll: passive: false.
 export function usePinchZoom(boxRef: RefObject<HTMLElement | null>) {
@@ -17,7 +17,16 @@ export function usePinchZoom(boxRef: RefObject<HTMLElement | null>) {
     const box = boxRef.current
     if (!box) return
 
-    let active: { start: Pinch; origin: DOMRect; layer: HTMLDivElement; copy: HTMLImageElement; img: HTMLImageElement } | null = null
+    // start y from: los dedos y la foto cuando se apoyo o levanto el ultimo dedo; zoom: como esta ahora
+    let active: {
+      start: Pinch
+      from: Zoom
+      zoom: Zoom
+      origin: DOMRect
+      layer: HTMLDivElement
+      copy: HTMLImageElement
+      img: HTMLImageElement
+    } | null = null
     let returning = false
     let timer: ReturnType<typeof setTimeout> | undefined
 
@@ -31,9 +40,25 @@ export function usePinchZoom(boxRef: RefObject<HTMLElement | null>) {
       returning = false
     }
 
+    // Los dedos sobre la foto, aunque alguno haya caido en algo que esta encima (una etiqueta)
+    const fingers = (e: TouchEvent) => Array.from(e.touches).filter((t) => t.target instanceof Node && box.contains(t.target))
+
+    // Cambio la cantidad de dedos: se sigue desde como quedo la foto
+    const rebase = (touches: Touch[]) => {
+      if (!active) return
+      active.start = readPinch(touches)
+      active.from = active.zoom
+    }
+
     const onStart = (e: TouchEvent) => {
-      if (e.targetTouches.length !== 2 || (active && !returning)) return
-      const img = box.querySelector('img')
+      const touches = fingers(e)
+      if (active && !returning) {
+        if (e.cancelable) e.preventDefault()
+        return rebase(touches)
+      }
+      if (touches.length !== 2) return
+      // Con varias fotos (carrusel), la que esta bajo los dedos
+      const img = touches.map((t) => (t.target instanceof Element ? t.target.closest('img') : null)).find(Boolean) ?? box.querySelector('img')
       if (!img?.complete || !img.naturalWidth) return
       if (e.cancelable) e.preventDefault()
       clear()
@@ -50,7 +75,7 @@ export function usePinchZoom(boxRef: RefObject<HTMLElement | null>) {
       layer.append(copy)
       document.body.append(layer)
 
-      const current = { start: readPinch(e.targetTouches), origin, layer, copy, img }
+      const current = { start: readPinch(touches), from: NO_ZOOM, zoom: NO_ZOOM, origin, layer, copy, img }
       active = current
       // La original se oculta recien cuando la copia esta lista, para que no parpadee
       copy.decode().then(
@@ -62,16 +87,21 @@ export function usePinchZoom(boxRef: RefObject<HTMLElement | null>) {
     }
 
     const onMove = (e: TouchEvent) => {
-      if (!active || returning || e.targetTouches.length < 2) return
+      if (!active || returning) return
+      const touches = fingers(e)
+      if (touches.length === 0) return
       if (e.cancelable) e.preventDefault()
-      const { scale, x, y } = pinchTransform(active.origin, active.start, readPinch(e.targetTouches))
+      active.zoom = pinchTransform(active.origin, active.start, readPinch(touches), active.from)
+      const { scale, x, y } = active.zoom
       active.copy.style.transform = `translate(${x}px, ${y}px) scale(${scale})`
       active.layer.style.backgroundColor = `rgba(0,0,0,${Math.min(BACKDROP_MAX, scale - 1)})`
     }
 
     const onEnd = (e: TouchEvent) => {
-      if (!active || returning || e.targetTouches.length >= 2) return
+      if (!active || returning) return
       if (e.cancelable) e.preventDefault() // que soltar no cuente como toque (doble toque = me gusta)
+      const touches = fingers(e)
+      if (touches.length > 0) return rebase(touches)
       returning = true
       active.copy.style.transition = `transform ${RETURN_MS}ms ease-out`
       active.layer.style.transition = `background-color ${RETURN_MS}ms ease-out`

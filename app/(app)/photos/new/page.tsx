@@ -2,13 +2,15 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Camera, Loader2, X } from 'lucide-react'
+import { Camera, ChevronRight, Loader2, UserRound, X } from 'lucide-react'
+import PhotoTagger from '@/components/tags/PhotoTagger'
 import StoryRing from '@/components/wall/StoryRing'
 import PhotoEditor from '@/components/photo/PhotoEditor'
 import { authFetch } from '@/lib/client-auth'
 import { POST_ASPECTS, uploadPhoto } from '@/lib/client-photo'
 import type { PhotoPrompt } from '@/lib/db'
 import { currentPrompt } from '@/lib/prompts'
+import { toTagInputs, type Tag } from '@/lib/tags'
 
 const CAPTION_MAX = 300
 
@@ -41,6 +43,8 @@ export default function NewPostPage() {
       .catch(() => {})
   }, [])
 
+  const [tags, setTags] = useState<Tag[]>([])
+  const [tagging, setTagging] = useState(false)
   const [editing, setEditing] = useState<File | null>(null) // foto que se esta encuadrando
   const [sourceFile, setSourceFile] = useState<File | null>(null) // la original, para volver a editarla
 
@@ -57,6 +61,7 @@ export default function NewPostPage() {
     try {
       const url = await uploadPhoto(blob)
       setUploaded({ url, preview: URL.createObjectURL(blob) })
+      setTags([]) // la foto o el encuadre cambiaron: ya no estan en su lugar
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo subir la foto')
     } finally {
@@ -72,7 +77,7 @@ export default function NewPostPage() {
       const res = await authFetch('/api/photos', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ photoUrl: uploaded.url, caption, promptId: joining ? prompt?.id : undefined }),
+        body: JSON.stringify({ photoUrl: uploaded.url, caption, promptId: joining ? prompt?.id : undefined, tags: toTagInputs(tags) }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error ?? 'No se pudo publicar')
@@ -166,6 +171,20 @@ export default function NewPostPage() {
           </div>
         )}
 
+        {uploaded && (
+          <button
+            type="button"
+            onClick={() => setTagging(true)}
+            disabled={uploading}
+            className="mt-3 flex w-full items-center gap-3 border-y border-ig-soft px-4 py-3 text-left text-sm active:bg-ig-soft disabled:opacity-50"
+          >
+            <UserRound size={20} aria-hidden />
+            <span className="shrink-0 font-semibold">Etiquetar personas</span>
+            <span className="min-w-0 flex-1 truncate text-right text-ig-muted">{tags.map((t) => t.name).join(', ')}</span>
+            <ChevronRight size={18} aria-hidden className="shrink-0 text-ig-muted" />
+          </button>
+        )}
+
         <div className="flex gap-3 px-4 py-4">
           <StoryRing src={myPhoto} size={36} ring={false} />
           <div className="min-w-0 flex-1">
@@ -190,6 +209,7 @@ export default function NewPostPage() {
           </p>
         )}
       </div>
+      {tagging && uploaded && <PhotoTagger src={uploaded.preview} tags={tags} onChange={setTags} onClose={() => setTagging(false)} />}
       {editing && (
         <PhotoEditor
           file={editing}

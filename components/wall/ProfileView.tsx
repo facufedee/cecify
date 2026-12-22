@@ -1,10 +1,10 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AnimatePresence } from 'framer-motion'
-import { ArrowLeft, Camera, Heart, LayoutGrid, Loader2, LogOut, MessageCircle, MoreHorizontal } from 'lucide-react'
+import { ArrowLeft, Camera, Heart, LayoutGrid, Loader2, LogOut, MessageCircle, MoreHorizontal, SquareUserRound } from 'lucide-react'
 import { useStartChat } from '@/components/guests/useStartChat'
 import InstallApp from '@/components/app/InstallApp'
 import { useMe } from '@/components/app/MeProvider'
@@ -34,12 +34,23 @@ export default function ProfileView({ userId }: { userId?: string }) {
   const [isMe, setIsMe] = useState(false)
   const [state, setState] = useState<'loading' | 'ready' | 'missing' | 'failed'>('loading')
   const [viewing, setViewing] = useState<string | null>(null)
-  const actions = usePostActions(photos, setPhotos)
+  const [tab, setTab] = useState<'posts' | 'tagged'>('posts')
+  const [tagged, setTagged] = useState<WallPhoto[] | null>(null) // donde lo etiquetaron; se pide al abrir la pestaña
+  // Las acciones trabajan sobre la lista de la pestaña que se esta viendo
+  const setTaggedList = useCallback<Dispatch<SetStateAction<WallPhoto[]>>>(
+    (next) => setTagged((prev) => (typeof next === 'function' ? next(prev ?? []) : next)),
+    []
+  )
+  const shown = tab === 'posts' ? photos : (tagged ?? [])
+  const actions = usePostActions(shown, tab === 'posts' ? setPhotos : setTaggedList)
   const [menu, setMenu] = useState(false)
   const chat = useStartChat()
   // Historias vigentes de esta persona: sin ellas el avatar va con el borde comun
   const [story, setStory] = useState<StoryAuthor | null>(null)
   const [storyOpen, setStoryOpen] = useState(false)
+  const [startStory, setStartStory] = useState<string>() // la que trae la notificacion de una mencion
+  const [storyGone, setStoryGone] = useState(false)
+  const [taggedFailed, setTaggedFailed] = useState(false)
   const [photoOpen, setPhotoOpen] = useState(false)
   const [avatarMenu, setAvatarMenu] = useState(false) // con historia: elegir entre verla o agrandar la foto
   // Bloquear a esta persona: se vuelve a la pantalla anterior
@@ -74,7 +85,20 @@ export default function ProfileView({ userId }: { userId?: string }) {
       const res = await authFetch('/api/stories')
       if (!res.ok) return
       const { rings } = (await res.json()) as { rings: StoryAuthor[] }
-      setStory(rings.find((r) => r.authorId === target) ?? null)
+      const ring = rings.find((r) => r.authorId === target) ?? null
+      setStory(ring)
+
+      // ?story=<id>: abrirla una sola vez (se saca de la direccion para que no vuelva a abrirse sola)
+      const wanted = new URLSearchParams(window.location.search).get('story')
+      if (!wanted) return
+      window.history.replaceState(null, '', window.location.pathname)
+      if (!ring) {
+        setStoryGone(true)
+        setTimeout(() => setStoryGone(false), 3500)
+        return
+      }
+      setStartStory(wanted)
+      setStoryOpen(true)
     } catch {}
   }, [userId])
 
@@ -88,8 +112,21 @@ export default function ProfileView({ userId }: { userId?: string }) {
     }
   }, [loadStory])
 
+  const openTagged = async () => {
+    setTab('tagged')
+    const target = userId ?? getSessionUserId()
+    setTaggedFailed(false)
+    try {
+      const res = await authFetch(`/api/photos?tagged=${target}&limit=60`)
+      if (!res.ok) throw new Error()
+      setTagged((await res.json()).photos)
+    } catch {
+      setTaggedFailed(true)
+    }
+  }
+
   // Si se borra la foto que se esta viendo, se cierra el visor
-  const viewed = viewing ? photos.find((p) => p.id === viewing) : undefined
+  const viewed = viewing ? shown.find((p) => p.id === viewing) : undefined
 
   if (state === 'loading') {
     return (
@@ -216,13 +253,37 @@ export default function ProfileView({ userId }: { userId?: string }) {
           {isMe && <InstallApp />}
         </section>
 
-        <div className="flex justify-center border-t border-ig-border">
-          <span className="-mt-px flex items-center border-t border-ig-text px-10 py-2.5" role="img" aria-label="Publicaciones">
-            <LayoutGrid size={22} />
-          </span>
+        <div className="flex border-t border-ig-border">
+          {(
+            [
+              ['posts', 'Publicaciones', LayoutGrid, () => setTab('posts')],
+              ['tagged', isMe ? 'Fotos donde te etiquetaron' : `Fotos donde etiquetaron a ${author.name}`, SquareUserRound, () => void openTagged()],
+            ] as const
+          ).map(([id, label, Icon, open]) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={tab === id}
+              aria-label={label}
+              onClick={open}
+              className={`-mt-px flex flex-1 justify-center border-t py-2.5 ${tab === id ? 'border-ig-text' : 'border-transparent text-ig-muted'}`}
+            >
+              <Icon size={22} />
+            </button>
+          ))}
         </div>
 
-        {photos.length === 0 ? (
+        {tab === 'tagged' && shown.length === 0 ? (
+          <div className="px-8 py-16 text-center text-sm text-ig-muted">
+            {taggedFailed ? (
+              <p role="alert">No se pudieron cargar las fotos.</p>
+            ) : tagged === null ? (
+              <Loader2 className="mx-auto animate-spin" />
+            ) : (
+              <p>{isMe ? 'Cuando te etiqueten en una foto, va a aparecer acá.' : 'Todavía no tiene fotos etiquetadas.'}</p>
+            )}
+          </div>
+        ) : shown.length === 0 ? (
           <div className="flex flex-col items-center px-8 py-16 text-center">
             <span className="flex h-16 w-16 items-center justify-center rounded-full border-2 border-ig-text">
               <Camera size={30} strokeWidth={1.5} />
@@ -236,7 +297,7 @@ export default function ProfileView({ userId }: { userId?: string }) {
           </div>
         ) : (
           <ul className="grid grid-cols-3 gap-0.5">
-            {photos.map((p) => (
+            {shown.map((p) => (
               <li key={p.id}>
                 <button
                   type="button"
@@ -276,7 +337,10 @@ export default function ProfileView({ userId }: { userId?: string }) {
               onOpenComments={actions.openComments}
               onShare={actions.share}
               onOpenMenu={actions.openMenu}
-              onOpenAuthor={() => setViewing(null)}
+              onOpenAuthor={(id) => {
+                setViewing(null)
+                if (id !== (userId ?? actions.myId)) actions.openAuthor(id)
+              }}
             />
           </div>
         </div>
@@ -284,6 +348,9 @@ export default function ProfileView({ userId }: { userId?: string }) {
 
       {actions.overlays}
       {safety.overlays}
+      <p role="status" className={storyGone ? 'absolute inset-x-6 bottom-6 z-40 rounded-xl bg-ig-text px-4 py-2.5 text-center text-sm text-white shadow-lg' : 'sr-only'}>
+        {storyGone ? 'Esta historia ya no está disponible' : ''}
+      </p>
       <AnimatePresence>
         {avatarMenu && (
           <ActionSheet
@@ -315,8 +382,10 @@ export default function ProfileView({ userId }: { userId?: string }) {
             key="story"
             queue={[story]}
             myId={actions.myId}
+            startId={startStory}
             onClose={() => {
               setStoryOpen(false)
+              setStartStory(undefined)
               void loadStory()
             }}
           />

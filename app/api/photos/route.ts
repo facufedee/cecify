@@ -1,13 +1,16 @@
+import { after as afterResponse } from 'next/server'
 import { getAuth, unauthorized } from '@/lib/api-auth'
-import { createPhoto, getAuthor, isBlockedBetween, listPhotos, listShuffledPhotos } from '@/lib/db'
+import { createPhoto, getAuthor, isBlockedBetween, listPhotos, listShuffledPhotos, listTaggedPhotos } from '@/lib/db'
 import { rateLimit } from '@/lib/rate-limit'
 import { isOwnPhotoUrl } from '@/lib/storage'
+import { notifyTagged } from '@/lib/tag-notify'
+import { MAX_TAGS, parseTags } from '@/lib/tags'
 import { isUuid, UUID_RE } from '@/lib/validators'
 
 const CAPTION_MAX = 300
 
 // Feed (mas nuevas primero). ?before=<iso> pagina; ?author=<userId> arma la grilla de un invitado;
-// ?prompt=<id> trae las que responden a una consigna.
+// ?tagged=<userId> trae aquellas donde lo etiquetaron; ?prompt=<id> trae las que responden a una consigna.
 // ?seed=<texto> lo mezcla: la misma semilla mantiene el orden, y se pagina con ?after=<next de la respuesta>.
 export async function GET(req: Request) {
   const auth = await getAuth(req)
@@ -22,6 +25,8 @@ export async function GET(req: Request) {
   }
   const prompt = params.get('prompt')
   if (prompt !== null && !UUID_RE.test(prompt)) return Response.json({ error: 'Consigna inválida' }, { status: 400 })
+  const tagged = params.get('tagged')
+  if (tagged !== null && !UUID_RE.test(tagged)) return Response.json({ error: 'Invitado inválido' }, { status: 400 })
   const limit = Math.min(Math.max(Number(params.get('limit')) || 12, 1), 60)
 
   const seed = params.get('seed')
@@ -35,6 +40,7 @@ export async function GET(req: Request) {
       const now = new Date().toISOString()
       return Response.json({ ...(await listShuffledPhotos(auth.userId, seed, { after: after ?? undefined, limit })), now })
     }
+    if (tagged) return Response.json({ photos: await listTaggedPhotos(auth.userId, tagged, limit) })
     if (authorRaw && (await isBlockedBetween(auth.userId, authorRaw))) {
       return Response.json({ error: 'Invitado no encontrado' }, { status: 404 })
     }
@@ -68,18 +74,21 @@ export async function POST(req: Request) {
     return Response.json({ error: 'Body inválido' }, { status: 400 })
   }
 
-  const { photoUrl, caption, promptId } = (body ?? {}) as Record<string, unknown>
+  const { photoUrl, caption, promptId, tags: rawTags } = (body ?? {}) as Record<string, unknown>
   if (typeof photoUrl !== 'string' || !isOwnPhotoUrl(photoUrl, auth.userId)) {
     return Response.json({ error: 'Foto inválida' }, { status: 400 })
   }
   if (promptId !== undefined && !isUuid(promptId)) return Response.json({ error: 'Consigna inválida' }, { status: 400 })
+  const tags = parseTags(rawTags, MAX_TAGS)
+  if (!tags) return Response.json({ error: 'Etiquetas inválidas' }, { status: 400 })
   const text = typeof caption === 'string' ? caption.trim() : ''
   if (text.length > CAPTION_MAX) {
     return Response.json({ error: `El epígrafe admite hasta ${CAPTION_MAX} caracteres` }, { status: 400 })
   }
 
   try {
-    const photo = await createPhoto(auth.userId, photoUrl, text, promptId)
+    const photo = await createPhoto(auth.userId, photoUrl, text, promptId, tags)
+    afterResponse(() => notifyTagged(auth.userId, photo.id, photo.tags))
     return Response.json({ photo })
   } catch (error) {
     console.error('photos/create error:', error)

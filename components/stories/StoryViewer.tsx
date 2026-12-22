@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Eye, Loader2, MoreHorizontal, Send, X } from 'lucide-react'
+import { CirclePlus, Eye, Loader2, MoreHorizontal, Send, X } from 'lucide-react'
 import { useDialog } from '@/components/a11y/useDialog'
 import StoryImage from '@/components/stories/StoryImage'
+import { MentionStickers } from '@/components/tags/MentionStickers'
 import ActionSheet from '@/components/wall/ActionSheet'
 import SharedPostCard from '@/components/wall/SharedPostCard'
 import StoryRing from '@/components/wall/StoryRing'
@@ -26,10 +27,12 @@ type Sheet = 'menu' | 'confirm' | 'viewers' | null
 export default function StoryViewer({
   queue,
   myId,
+  startId,
   onClose,
 }: {
   queue: StoryAuthor[]
   myId: string | null
+  startId?: string // empezar por esta historia (la que abre una notificacion)
   onClose: () => void
 }) {
   const router = useRouter()
@@ -42,6 +45,7 @@ export default function StoryViewer({
   const [viewers, setViewers] = useState<StoryViewerInfo[] | null>(null)
   const [replies, setReplies] = useState<StoryReply[] | null>(null)
   const [replying, setReplying] = useState(false) // escribiendo una respuesta: la historia espera
+  const [resharing, setResharing] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // Bloquear a quien publico la historia cierra el visor
   const safety = useSafety({ onBlocked: () => onClose() })
@@ -99,7 +103,8 @@ export default function StoryViewer({
         if (cancelled) return
         setByAuthor((prev) => ({ ...prev, [author.authorId]: list }))
         const firstUnseen = list.findIndex((s) => !s.seenByMe)
-        const start = goLast.current ? list.length - 1 : firstUnseen === -1 ? 0 : firstUnseen
+        const wanted = list.findIndex((s) => s.id === startId)
+        const start = goLast.current ? list.length - 1 : wanted !== -1 ? wanted : Math.max(0, firstUnseen)
         goLast.current = false
         elapsedRef.current = 0
         setElapsed(0)
@@ -109,7 +114,7 @@ export default function StoryViewer({
     return () => {
       cancelled = true
     }
-  }, [author, byAuthor])
+  }, [author, byAuthor, startId])
 
   // Autor sin historias vigentes (vencieron mientras tanto): pasa al siguiente
   useEffect(() => {
@@ -138,7 +143,7 @@ export default function StoryViewer({
 
   // Reloj de la historia actual
   useEffect(() => {
-    if (!story || paused || replying || sheet || safety.busy) return
+    if (!story || paused || replying || resharing || sheet || safety.busy) return
     const timer = setInterval(() => {
       elapsedRef.current += TICK
       if (elapsedRef.current >= DURATION) {
@@ -148,7 +153,7 @@ export default function StoryViewer({
       }
     }, TICK)
     return () => clearInterval(timer)
-  }, [story, paused, replying, sheet, safety.busy])
+  }, [story, paused, replying, resharing, sheet, safety.busy])
 
   // Marca como vista (una vez por historia, solo las ajenas)
   useEffect(() => {
@@ -212,10 +217,36 @@ export default function StoryViewer({
       if (remaining.length === 0) return onClose()
       goTo(ai, Math.min(si, remaining.length - 1))
     } catch {
-      setError('No se pudo eliminar la historia')
-      setTimeout(() => setError(null), 3000)
+      showError('No se pudo eliminar la historia')
     }
   }
+
+  const showError = (message: string) => {
+    setError(message)
+    setTimeout(() => setError(null), 3000)
+  }
+
+  // Suma a mi historia una donde me mencionaron
+  const reshare = async () => {
+    if (!story || !author || resharing) return
+    setResharing(true)
+    try {
+      const res = await authFetch(`/api/stories/${story.id}/reshare`, { method: 'POST' })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error)
+      setByAuthor((prev) => ({
+        ...prev,
+        [author.authorId]: prev[author.authorId]?.map((s) => (s.id === story.id ? { ...s, resharedByMe: true } : s)),
+      }))
+    } catch (e) {
+      showError((e instanceof Error && e.message) || 'No se pudo agregar a tu historia')
+    } finally {
+      setResharing(false)
+    }
+  }
+
+  const openProfile = (id: string) => router.push(id === myId ? '/profile' : `/photos/u/${id}`)
+  const mentionsMe = !isMine && Boolean(story?.mentions.some((m) => m.userId === myId))
 
   const dialogRef = useDialog<HTMLDivElement>(onClose)
 
@@ -228,14 +259,14 @@ export default function StoryViewer({
       aria-modal="true"
       aria-label={isMine ? 'Tu historia' : `Historia de ${author?.name ?? ''}`.trim()}
       tabIndex={-1}
-      className="absolute inset-0 z-50 select-none bg-black font-ig text-white outline-none focus-light"
+      className="absolute inset-0 z-50 select-none overflow-hidden bg-black font-ig text-white outline-none focus-light"
       initial={{ opacity: 0, scale: 0.96 }}
       animate={{ opacity: 1, scale: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.15 }}
     >
       {story && (
-        <StoryImage key={story.id} src={story.photoUrl} alt={story.caption ?? `Historia de ${author.name}`} backdrop={Boolean(story.shared)} />
+        <StoryImage key={story.id} src={story.photoUrl} alt={story.caption ?? `Historia de ${author.name}`} backdrop={Boolean(story.shared || story.origin)} />
       )}
 
       {!story && !error && (
@@ -339,8 +370,30 @@ export default function StoryViewer({
         </div>
       )}
 
+      {story?.origin && (
+        <div className="pointer-events-none absolute inset-x-10 top-[43%] -translate-y-1/2 overflow-hidden rounded-2xl bg-black shadow-2xl">
+          <button
+            type="button"
+            aria-label={`Ver perfil de ${story.origin.name}`}
+            onPointerDown={stop}
+            onPointerUp={stop}
+            onClick={() => openProfile(story.origin!.authorId)}
+            className="pointer-events-auto flex w-full items-center gap-2 px-3 py-2.5 text-left"
+          >
+            <StoryRing src={story.origin.photo} size={28} ring={false} />
+            <span className="truncate text-sm font-semibold">{story.origin.name}</span>
+            <CoupleBadge id={story.origin.authorId} compact />
+          </button>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={story.photoUrl} alt={`Historia de ${story.origin.name}`} draggable={false} className="max-h-[48vh] w-full object-contain" />
+          {story.origin.caption && <p className="break-words px-3 py-2.5 text-center text-base font-semibold leading-snug">{story.origin.caption}</p>}
+        </div>
+      )}
+
+      {story && story.mentions.length > 0 && <MentionStickers key={`mentions-${story.id}`} mentions={story.mentions} onOpen={openProfile} />}
+
       {story?.caption && !story.shared && (
-        <p className={`pointer-events-none absolute inset-x-6 text-center ${isMine ? 'bottom-20' : 'bottom-52'}`}>
+        <p className={`pointer-events-none absolute inset-x-6 text-center ${isMine ? 'bottom-20' : mentionsMe ? 'bottom-64' : 'bottom-52'}`}>
           <span className="inline-block max-w-full rounded-lg bg-black/50 px-3.5 py-2 text-lg font-semibold leading-snug">
             {story.caption}
           </span>
@@ -348,7 +401,19 @@ export default function StoryViewer({
       )}
 
       {!isMine && story && (
-        <ReplyBar key={`reply-${story.id}`} storyId={story.id} name={author.name} onFocusChange={setReplying} />
+        <ReplyBar key={`reply-${story.id}`} storyId={story.id} name={author.name} onFocusChange={setReplying}>
+          {mentionsMe && (
+            <button
+              type="button"
+              disabled={story.resharedByMe || resharing}
+              onClick={() => void reshare()}
+              className="pointer-events-auto mx-auto flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-bold text-black shadow-lg disabled:opacity-80"
+            >
+              {resharing ? <Loader2 size={18} className="animate-spin" /> : <CirclePlus size={18} aria-hidden />}
+              {story.resharedByMe ? 'Agregada a tu historia' : 'Agregar a tu historia'}
+            </button>
+          )}
+        </ReplyBar>
       )}
 
       {isMine && story && (
@@ -365,7 +430,7 @@ export default function StoryViewer({
       )}
 
       {error && story && (
-        <p role="alert" className={`absolute inset-x-6 rounded-xl bg-white px-4 py-2.5 text-center text-sm text-black shadow-lg ${isMine ? 'bottom-24' : 'bottom-56'}`}>
+        <p role="alert" className={`absolute inset-x-6 rounded-xl bg-white px-4 py-2.5 text-center text-sm text-black shadow-lg ${isMine ? 'bottom-24' : 'bottom-64'}`}>
           {error}
         </p>
       )}
@@ -504,7 +569,18 @@ const REACTIONS = ['❤️', '😂', '😮', '👏', '🔥']
 const REPLY_MAX = 150
 
 // Responder a la historia de otra persona: un texto o una reaccion rapida. Le llega a ella sola.
-function ReplyBar({ storyId, name, onFocusChange }: { storyId: string; name: string; onFocusChange: (v: boolean) => void }) {
+// `children` = lo que va arriba (sumarla a mi historia, si me mencionaron).
+function ReplyBar({
+  storyId,
+  name,
+  onFocusChange,
+  children,
+}: {
+  storyId: string
+  name: string
+  onFocusChange: (v: boolean) => void
+  children?: React.ReactNode
+}) {
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
@@ -536,6 +612,7 @@ function ReplyBar({ storyId, name, onFocusChange }: { storyId: string; name: str
 
   return (
     <div className="absolute inset-x-0 bottom-0 space-y-2.5 px-4 pb-4 pt-6" onPointerDown={stop} onPointerUp={stop}>
+      {children}
       <p role="status" className="text-center text-sm font-semibold drop-shadow">
         {notice}
       </p>

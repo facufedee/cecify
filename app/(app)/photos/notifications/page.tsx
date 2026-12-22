@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ArrowLeft, Bell, Loader2 } from 'lucide-react'
+import PushPrompt from '@/components/app/PushPrompt'
 import { REALTIME_EVENTS, useRealtime } from '@/components/app/RealtimeProvider'
 import StoryRing from '@/components/wall/StoryRing'
 import CoupleBadge from '@/components/wedding/CoupleBadge'
@@ -64,7 +65,8 @@ export default function NotificationsPage() {
         <h1 className="text-base font-bold">Notificaciones</h1>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto pb-4">
+      <div className="min-h-0 flex-1 overflow-y-auto pb-4 pt-3">
+        <PushPrompt />
         {items === null && !failed && (
           <div className="flex justify-center py-16">
             <Loader2 className="animate-spin text-ig-muted" />
@@ -87,7 +89,7 @@ export default function NotificationsPage() {
             </span>
             <h2 className="mt-4 text-xl font-bold">Todavía no hay nada</h2>
             <p className="mt-1 text-sm text-ig-muted">
-              Cuando a alguien le guste tu foto, la comente o te responda, lo vas a ver acá.
+              Cuando a alguien le guste tu foto, la comente, te responda o te etiquete, lo vas a ver acá.
             </p>
           </div>
         )}

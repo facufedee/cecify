@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { notificationHref, notificationText } from '@/lib/notification-text'
 import type { AppNotification } from '@/lib/db'
 
+const href = (n: Partial<AppNotification>) => notificationHref({ key: 'k', actorId: 'ana', photoId: null, kind: 'photo_like', ...n })
+
 const text = (kind: AppNotification['kind'], actorsCount = 1, body: string | null = null) => {
   const { before, name, after } = notificationText({ kind, actorName: 'Ana', actorsCount, body })
   return [before, name, after].filter(Boolean).join(' ')
@@ -21,8 +23,15 @@ describe('notificaciones', () => {
   })
 
   it('llevan a la foto (con los comentarios abiertos si corresponde) o al perfil', () => {
-    expect(notificationHref({ kind: 'photo_like', photoId: 'x' })).toBe('/photos/p/x')
-    expect(notificationHref({ kind: 'reply', photoId: 'x' })).toBe('/photos/p/x?comments=1')
-    expect(notificationHref({ kind: 'story_reply', photoId: null })).toBe('/profile')
+    expect(href({ kind: 'photo_like', photoId: 'x' })).toBe('/photos/p/x')
+    expect(href({ kind: 'reply', photoId: 'x' })).toBe('/photos/p/x?comments=1')
+    expect(href({ kind: 'story_reply' })).toBe('/profile')
+  })
+
+  it('etiquetas y menciones: llevan a la foto y a la historia', () => {
+    expect(text('photo_tag')).toBe('Ana te etiquetó en una publicación')
+    expect(text('story_mention')).toBe('Ana te mencionó en su historia')
+    expect(href({ kind: 'photo_tag', photoId: 'x' })).toBe('/photos/p/x')
+    expect(href({ kind: 'story_mention', key: 'sm:h1' })).toBe('/photos/u/ana?story=h1')
   })
 })

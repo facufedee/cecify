@@ -3,8 +3,9 @@
 import { motion } from 'framer-motion'
 import { X } from 'lucide-react'
 import { useDialog } from '@/components/a11y/useDialog'
+import { usePinchZoom } from '@/components/wall/usePinchZoom'
 
-// Una foto en grande (de perfil, o la del chat con `label`). Se cierra tocando en cualquier lado, con la X o con Escape.
+// Una foto en grande (de perfil, o la del chat con `label`), con zoom de dos dedos. Se cierra tocando en cualquier lado, con la X o con Escape.
 export default function PhotoZoom({
   src,
   name,
@@ -17,6 +18,7 @@ export default function PhotoZoom({
   onClose: () => void
 }) {
   const dialogRef = useDialog<HTMLDivElement>(onClose)
+  usePinchZoom(dialogRef)
 
   return (
     <motion.div

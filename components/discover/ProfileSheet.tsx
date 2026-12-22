@@ -1,6 +1,8 @@
 'use client'
 
+import { useRef } from 'react'
 import { useDialog } from '@/components/a11y/useDialog'
+import { usePinchZoom } from '@/components/wall/usePinchZoom'
 import { motion } from 'framer-motion'
 import { X } from 'lucide-react'
 import CoupleBadge from '@/components/wedding/CoupleBadge'
@@ -20,6 +22,8 @@ export default function ProfileSheet({
   const sideLabels = useSideLabels()
 
   const dialogRef = useDialog<HTMLDivElement>(onClose)
+  const photosRef = useRef<HTMLDivElement>(null)
+  usePinchZoom(photosRef)
   return (
     <motion.div
       className="absolute inset-0 z-20 flex flex-col justify-end bg-black/40"
@@ -42,7 +46,7 @@ export default function ProfileSheet({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="relative">
-          <div className="flex snap-x snap-mandatory overflow-x-auto">
+          <div ref={photosRef} className="flex snap-x snap-mandatory overflow-x-auto">
             {photos.map((src, i) => (
               // eslint-disable-next-line @next/next/no-img-element
               <img
