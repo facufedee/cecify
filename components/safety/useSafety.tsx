@@ -5,6 +5,7 @@ import { AnimatePresence } from 'framer-motion'
 import ReportSheet from '@/components/safety/ReportSheet'
 import ActionSheet from '@/components/wall/ActionSheet'
 import { authFetch } from '@/lib/client-auth'
+import { forgetScreens } from '@/lib/screen-cache'
 
 // A quien va dirigida la accion. Descubrir solo conoce el id de perfil; el resto, el id de usuario.
 export type SafetyTarget = { name: string; userId?: string; profileId?: string }
@@ -44,6 +45,7 @@ export function useSafety(
         body: JSON.stringify({ userId: target.userId, profileId: target.profileId }),
       })
       if (!res.ok) throw new Error()
+      forgetScreens()
       say(`Bloqueaste a ${target.name}`)
       opts.onBlocked?.(target)
     } catch {

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import Photo from '@/components/app/Photo'
 
 // Avatar con el anillo de gradiente tipico de las historias. Sin `ring`, queda un borde fino.
 export default function StoryRing({
@@ -20,11 +21,10 @@ export default function StoryRing({
 
   // Sin foto (todavia cargando, sin perfil o con error) queda un circulo neutro: nunca un <img src=""> roto
   const image = src && !error ? (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
+    <Photo
       src={src}
+      width={size > 44 ? 'avatarBig' : 'avatar'}
       alt={alt}
-      decoding="async"
       loading={lazy ? 'lazy' : 'eager'}
       onError={() => setError(true)}
       className="h-full w-full rounded-full border-2 border-white bg-ig-soft object-cover"

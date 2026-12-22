@@ -161,6 +161,10 @@ podría llamarla por REST salteándose el login. `tests/db/grants.test.ts` emula
 3. `lib/storage.ts` la guarda en el bucket público `profile-photos` (o en `public/uploads` en local) con nombre
    aleatorio, en una carpeta por usuario.
 4. Cuando otra ruta recibe una URL de foto, `isOwnPhotoUrl` comprueba que sea del storage y de ese usuario.
+5. Para mostrarla se usa `<Photo width="...">` (`components/app/Photo.tsx`), que baja una copia WebP del ancho justo por
+   `/_next/image` y, si falla, la original. Los anchos están en `lib/photo-url.ts` y se repiten en `next.config.mjs`.
+6. `lib/screen-cache.ts` recuerda en memoria lo último que mostraron el muro, los perfiles e Invitados, para que al
+   volver aparezcan al instante mientras se actualizan.
 
 ### Videos y música
 

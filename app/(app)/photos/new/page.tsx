@@ -12,6 +12,7 @@ import TagRow from '@/components/tags/TagRow'
 import StoryRing from '@/components/wall/StoryRing'
 import PhotoEditor from '@/components/photo/PhotoEditor'
 import { authFetch } from '@/lib/client-auth'
+import { updateScreen } from '@/lib/screen-cache'
 import { POST_ASPECTS, uploadPhoto } from '@/lib/client-photo'
 import type { PhotoPrompt } from '@/lib/db'
 import { songLabel, type SongUse } from '@/lib/media'
@@ -89,6 +90,8 @@ export default function NewPostPage() {
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error ?? 'No se pudo publicar')
+      // El muro guardado se abre arriba de todo, donde aparece la publicacion nueva
+      updateScreen<{ scrollTop: number }>('wall', (wall) => ({ ...wall, scrollTop: 0 }))
       router.replace('/photos')
     } catch (e) {
       setError(e instanceof Error ? e.message : 'No se pudo publicar')

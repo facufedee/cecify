@@ -1,8 +1,10 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Loader2, MessageCircle, Search } from 'lucide-react'
+import Photo from '@/components/app/Photo'
+import { usePullToRefresh } from '@/components/app/usePullToRefresh'
 import { useMe } from '@/components/app/MeProvider'
 import { useRealtime } from '@/components/app/RealtimeProvider'
 import OnlineDot from '@/components/chat/OnlineDot'
@@ -11,6 +13,7 @@ import CoupleBadge from '@/components/wedding/CoupleBadge'
 import { authFetch } from '@/lib/client-auth'
 import { filterGuests, filterLabels, keepNew, SIDE_FILTERS, type GuestCard, type SideFilter } from '@/lib/guest-directory'
 import { coupleFirst } from '@/lib/couple'
+import { readScreen, saveScreen } from '@/lib/screen-cache'
 import { useWedding } from '@/lib/wedding-client'
 
 export default function GuestsPage() {
@@ -18,7 +21,7 @@ export default function GuestsPage() {
   const { startChat, starting, error } = useStartChat()
   const { refreshUnread } = useRealtime()
   const { me } = useMe()
-  const [guests, setGuests] = useState<GuestCard[] | null>(null)
+  const [guests, setGuests] = useState<GuestCard[] | null>(() => readScreen<GuestCard[]>('guests'))
   const [filter, setFilter] = useState<SideFilter>('all')
   const [query, setQuery] = useState('')
   const [failed, setFailed] = useState(false)
@@ -29,6 +32,8 @@ export default function GuestsPage() {
       if (!res.ok) throw new Error()
       const data = (await res.json()) as { guests: GuestCard[] }
       setGuests((prev) => keepNew(prev, data.guests))
+      // Guardada sin la marca de "Nuevo": al volver a entrar ya los vio
+      saveScreen<GuestCard[]>('guests', data.guests.map((g) => ({ ...g, isNew: false })))
       setFailed(false)
       // Ya los vio: se apaga el numerito del menu
       if (data.guests.some((g) => g.isNew)) {
@@ -50,6 +55,9 @@ export default function GuestsPage() {
       window.removeEventListener('focus', refresh)
     }
   }, [load])
+
+  const list = useRef<HTMLDivElement>(null)
+  const pull = usePullToRefresh(list, load, guests !== null)
 
   const labels = useMemo(() => filterLabels(wedding), [wedding])
   // Los novios primero, siempre
@@ -120,7 +128,8 @@ export default function GuestsPage() {
         </p>
       )}
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+      <div ref={list} className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+        {pull}
         {shown.length === 0 ? (
           <p className="px-6 py-16 text-center text-sm text-neutral-500">
             {query.trim()
@@ -131,11 +140,11 @@ export default function GuestsPage() {
           </p>
         ) : (
           <ul className="grid grid-cols-3 gap-x-3 gap-y-5">
-            {shown.map((g) => (
+            {shown.map((g, i) => (
               <li key={g.userId} className="flex min-w-0 flex-col gap-1.5">
                 <Link href={`/photos/u/${g.userId}`} className="flex flex-col gap-1.5">
                   <span className="relative block">
-                    <GuestPhoto src={g.photo} name={g.name} />
+                    <GuestPhoto src={g.photo} name={g.name} eager={i < 18} />
                     {g.online && <OnlineDot size={18} />}
                     {g.isNew && (
                       <span className="absolute left-1.5 top-1.5 rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-bold text-white">Nuevo</span>
@@ -164,7 +173,7 @@ export default function GuestsPage() {
 }
 
 // Sin foto (o si no carga) queda la inicial del nombre
-function GuestPhoto({ src, name }: { src: string; name: string }) {
+function GuestPhoto({ src, name, eager }: { src: string; name: string; eager: boolean }) {
   const [broken, setBroken] = useState(false)
   if (!src || broken) {
     return (
@@ -174,12 +183,11 @@ function GuestPhoto({ src, name }: { src: string; name: string }) {
     )
   }
   return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
+    <Photo
       src={src}
+      width="grid"
       alt=""
-      loading="lazy"
-      decoding="async"
+      loading={eager ? 'eager' : 'lazy'}
       onError={() => setBroken(true)}
       className="aspect-square w-full rounded-2xl bg-cream object-cover"
     />

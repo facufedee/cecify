@@ -3,6 +3,7 @@
 import { useImperativeHandle, useRef, useState, type Ref } from 'react'
 import { animate, motion, useMotionValue, useReducedMotion, useTransform } from 'framer-motion'
 import { Info } from 'lucide-react'
+import Photo from '@/components/app/Photo'
 import CoupleBadge from '@/components/wedding/CoupleBadge'
 import { LOOKING_FOR_LABELS, type DiscoverProfile } from '@/lib/profile-schema'
 import { useSideLabels } from '@/lib/wedding-client'
@@ -62,12 +63,11 @@ export default function SwipeCard({ profile, interactive, onSwipe, onInfo, handl
           <span className="h-10 w-10 animate-pulse rounded-full bg-neutral-200" />
         </div>
       )}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
+      <Photo
+        width="full"
         src={profile.mainPhotoUrl}
         alt={`Foto de ${profile.name}`}
         draggable={false}
-        decoding="async"
         onLoad={() => setLoaded(true)}
         className={`pointer-events-none h-full w-full object-cover transition-opacity duration-300 ${
           loaded ? 'opacity-100' : 'opacity-0'

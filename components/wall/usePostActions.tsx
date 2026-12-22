@@ -10,12 +10,21 @@ import EditPost from '@/components/wall/EditPost'
 import ShareSheet from '@/components/wall/ShareSheet'
 import { authFetch, getSessionUserId } from '@/lib/client-auth'
 import type { WallPhoto } from '@/lib/db'
+import { updateScreen } from '@/lib/screen-cache'
 
 // Acciones compartidas por el feed, la grilla y el visor: me gusta, comentarios, compartir, menu y borrado.
 // `onStory`: puse una publicacion en mi historia (para actualizar el carrusel).
-export function usePostActions(photos: WallPhoto[], setPhotos: Dispatch<SetStateAction<WallPhoto[]>>, onStory?: () => void) {
+export function usePostActions(photos: WallPhoto[], setList: Dispatch<SetStateAction<WallPhoto[]>>, onStory?: () => void) {
   const router = useRouter()
   const myId = getSessionUserId()
+  // El cambio se hace en la lista que se ve y en el muro guardado (se puede editar o borrar desde el perfil)
+  const setPhotos = useCallback(
+    (change: (prev: WallPhoto[]) => WallPhoto[]) => {
+      setList(change)
+      updateScreen<{ photos: WallPhoto[] }>('wall', (wall) => ({ ...wall, photos: change(wall.photos) }))
+    },
+    [setList]
+  )
   const [commentsFor, setCommentsFor] = useState<string | null>(null)
   const [sharing, setSharing] = useState<WallPhoto | null>(null)
   const [notice, setNotice] = useState<string | null>(null)

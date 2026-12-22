@@ -1,11 +1,13 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AnimatePresence } from 'framer-motion'
 import { Bell, Camera, Clapperboard, Loader2, Plus, SquarePlus } from 'lucide-react'
+import { useMe } from '@/components/app/MeProvider'
 import PushPrompt from '@/components/app/PushPrompt'
+import { usePullToRefresh } from '@/components/app/usePullToRefresh'
 import OnlineDot from '@/components/chat/OnlineDot'
 import PostCard from '@/components/wall/PostCard'
 import PromptBanner from '@/components/wall/PromptBanner'
@@ -20,9 +22,24 @@ import { coupleFirst, coupleLabelOf } from '@/lib/couple'
 import type { PhotoPrompt, StoryAuthor, WallPhoto } from '@/lib/db'
 import type { GuestCard } from '@/lib/guest-directory'
 import { currentPrompt } from '@/lib/prompts'
+import { readScreen, saveScreen, updateScreen } from '@/lib/screen-cache'
 import { useWedding } from '@/lib/wedding-client'
 
 const PAGE = 8
+const AHEAD = '1500px' // se pide la pagina siguiente unas dos publicaciones antes de llegar al final
+
+// El muro como quedo: al volver de un perfil o de otra pestaña sigue donde estaba. Pasado un rato se mezcla de nuevo.
+const KEEP_MS = 5 * 60_000
+type SavedWall = {
+  photos: WallPhoto[]
+  rings: StoryAuthor[]
+  prompt: PhotoPrompt | null
+  done: boolean
+  cursor: string | null
+  seed: string | null
+  openedAt: string | null
+  scrollTop: number
+}
 
 // Fuera del componente: un valor al azar no es parte del render
 const newSeed = () => Math.random().toString(36).slice(2, 12) || 'muro'
@@ -30,22 +47,24 @@ const newSeed = () => Math.random().toString(36).slice(2, 12) || 'muro'
 export default function PhotosPage() {
   const router = useRouter()
   const { newNotifications } = useRealtime()
-  const [rings, setRings] = useState<StoryAuthor[]>([])
-  const [guests, setGuests] = useState<GuestCard[]>([])
-  const [prompt, setPrompt] = useState<PhotoPrompt | null>(null)
+  const myPhoto = useMe().me?.profile?.mainPhotoUrl ?? ''
+  const [saved] = useState(() => readScreen<SavedWall>('wall', KEEP_MS))
+  const [rings, setRings] = useState<StoryAuthor[]>(saved?.rings ?? [])
+  const [guests, setGuests] = useState<GuestCard[]>(() => readScreen<GuestCard[]>('guests') ?? [])
+  const [prompt, setPrompt] = useState<PhotoPrompt | null>(saved?.prompt ?? null)
   const [storyQueue, setStoryQueue] = useState<StoryAuthor[] | null>(null)
   const [createMenu, setCreateMenu] = useState(false)
-  const [photos, setPhotos] = useState<WallPhoto[]>([])
-  const [loaded, setLoaded] = useState(false)
-  const [done, setDone] = useState(false)
+  const [photos, setPhotos] = useState<WallPhoto[]>(saved?.photos ?? [])
+  const [loaded, setLoaded] = useState(saved !== null)
+  const [done, setDone] = useState(saved?.done ?? false)
   const [failed, setFailed] = useState(false)
-  const [myPhoto, setMyPhoto] = useState('')
 
-  const cursor = useRef<string | null>(null)
-  const seed = useRef<string | null>(null) // el muro sale mezclado, distinto cada vez que se entra
-  const openedAt = useRef<string | null>(null) // hora del servidor al entrar: lo posterior es nuevo
+  const cursor = useRef<string | null>(saved?.cursor ?? null)
+  const seed = useRef<string | null>(saved?.seed ?? null) // el muro sale mezclado, distinto cada vez que se abre o se actualiza
+  const openedAt = useRef<string | null>(saved?.openedAt ?? null) // hora del servidor al entrar: lo posterior es nuevo
   const loading = useRef(false)
   const sentinel = useRef<HTMLDivElement>(null)
+  const scroller = useRef<HTMLDivElement>(null)
 
   const loadMore = useCallback(async () => {
     if (loading.current) return
@@ -74,6 +93,28 @@ export default function PhotosPage() {
     }
   }, [])
 
+  // Tirar hacia abajo: muro nuevo, mezclado otra vez. Lo que se ve queda hasta que llega lo nuevo.
+  const reshuffle = useCallback(async () => {
+    if (loading.current) return
+    loading.current = true
+    try {
+      const fresh = newSeed()
+      const res = await authFetch(`/api/photos?${new URLSearchParams({ limit: String(PAGE), seed: fresh })}`)
+      if (!res.ok) return
+      const { photos: page, next, now } = (await res.json()) as { photos: WallPhoto[]; next: string | null; now: string }
+      seed.current = fresh
+      cursor.current = next
+      openedAt.current = now
+      setPhotos(page)
+      setDone(page.length < PAGE)
+      setFailed(false)
+    } catch {
+      // sin conexion: queda lo que habia
+    } finally {
+      loading.current = false
+    }
+  }, [])
+
   // Suma arriba lo que se publico desde que se entro y actualiza contadores de lo que ya estaba (al volver a la app,
   // al recibir un like). Lo anterior que todavia no salio no se agrega: va a aparecer en su lugar al bajar.
   const refreshTop = useCallback(async () => {
@@ -97,7 +138,11 @@ export default function PhotosPage() {
     }
     const people = async () => {
       const res = await authFetch('/api/guests')
-      if (res.ok) setGuests((await res.json()).guests)
+      if (!res.ok) return
+      const { guests: list } = (await res.json()) as { guests: GuestCard[] }
+      setGuests(list)
+      // Deja lista la pantalla de Invitados
+      saveScreen<GuestCard[]>('guests', list.map((g) => ({ ...g, isNew: false })))
     }
     const prompts = async () => {
       const res = await authFetch('/api/prompts')
@@ -109,13 +154,10 @@ export default function PhotosPage() {
 
   useEffect(() => {
     const first = setTimeout(() => {
-      void loadMore()
+      if (saved) void refreshTop()
+      else void loadMore()
       void loadRings()
     }, 0)
-    authFetch('/api/profiles/me')
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => setMyPhoto(data?.profile?.mainPhotoUrl ?? ''))
-      .catch(() => {})
 
     const refresh = () => {
       void refreshTop()
@@ -128,7 +170,28 @@ export default function PhotosPage() {
       window.removeEventListener('focus', refresh)
       window.removeEventListener(REALTIME_EVENTS.photoLike, refresh)
     }
-  }, [loadMore, refreshTop, loadRings])
+  }, [saved, loadMore, refreshTop, loadRings])
+
+  const pull = usePullToRefresh(scroller, () => Promise.all([reshuffle(), loadRings()]))
+
+  // Vuelve a la altura donde estaba, antes de que se vea
+  useLayoutEffect(() => {
+    if (saved && scroller.current) scroller.current.scrollTop = saved.scrollTop
+  }, [saved])
+
+  useEffect(() => {
+    if (!loaded || failed) return
+    saveScreen<SavedWall>('wall', {
+      photos,
+      rings,
+      prompt,
+      done,
+      cursor: cursor.current,
+      seed: seed.current,
+      openedAt: openedAt.current,
+      scrollTop: scroller.current?.scrollTop ?? 0,
+    })
+  }, [photos, rings, prompt, done, loaded, failed])
 
   // Scroll infinito
   useEffect(() => {
@@ -138,7 +201,8 @@ export default function PhotosPage() {
       (entries) => {
         if (entries[0].isIntersecting) void loadMore()
       },
-      { rootMargin: '400px' }
+      // root: sin esto el margen no cuenta, porque la lista tiene su propio scroll
+      { root: scroller.current, rootMargin: `0px 0px ${AHEAD} 0px` }
     )
     observer.observe(el)
     return () => observer.disconnect()
@@ -199,7 +263,15 @@ export default function PhotosPage() {
         </div>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div
+        ref={scroller}
+        onScroll={(e) => {
+          const { scrollTop } = e.currentTarget
+          updateScreen<SavedWall>('wall', (wall) => ({ ...wall, scrollTop }))
+        }}
+        className="min-h-0 flex-1 overflow-y-auto"
+      >
+        {pull}
         {loaded && (
           <ul className="flex gap-4 no-scrollbar overflow-x-auto px-4 pb-3 pt-1">
             <li className="shrink-0">

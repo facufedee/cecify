@@ -1,3 +1,4 @@
+import Photo from '@/components/app/Photo'
 import StoryRing from '@/components/wall/StoryRing'
 import CoupleBadge from '@/components/wedding/CoupleBadge'
 import type { SharedPost } from '@/lib/share'
@@ -11,8 +12,7 @@ export default function SharedPostCard({ post, imageClass, onLoad }: { post: Sha
         <span className="truncate text-xs font-semibold">{post.authorName}</span>
         <CoupleBadge id={post.authorId} compact />
       </span>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={post.photoUrl} alt="" draggable={false} onLoad={onLoad} className={`w-full bg-neutral-100 object-cover ${imageClass}`} />
+      <Photo width="full" src={post.photoUrl} alt="" draggable={false} onLoad={onLoad} className={`w-full bg-neutral-100 object-cover ${imageClass}`} />
     </span>
   )
 }

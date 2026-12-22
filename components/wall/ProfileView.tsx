@@ -8,6 +8,7 @@ import { ArrowLeft, Camera, Heart, LayoutGrid, Loader2, LogOut, MessageCircle, M
 import { useStartChat } from '@/components/guests/useStartChat'
 import InstallApp from '@/components/app/InstallApp'
 import { useMe } from '@/components/app/MeProvider'
+import Photo from '@/components/app/Photo'
 import StoryViewer from '@/components/stories/StoryViewer'
 import ActionSheet from '@/components/wall/ActionSheet'
 import { useSafety } from '@/components/safety/useSafety'
@@ -20,19 +21,23 @@ import { BOT } from '@/lib/bot'
 import { authFetch, clearToken, getSessionUserId } from '@/lib/client-auth'
 import { disablePushQuietly } from '@/lib/push-client'
 import { isAdminRole } from '@/lib/roles'
+import { readScreen, saveScreen } from '@/lib/screen-cache'
 import { disconnectSocket } from '@/lib/socket'
 import type { StoryAuthor, WallPhoto } from '@/lib/db'
 
 type Author = { name: string; photo: string; bio: string }
+type Saved = { photos: WallPhoto[]; author: Author }
 
 // Perfil con grilla de fotos (estilo Instagram). Sin `userId` muestra el perfil propio.
 export default function ProfileView({ userId }: { userId?: string }) {
   const router = useRouter()
   const { me } = useMe()
-  const [photos, setPhotos] = useState<WallPhoto[]>([])
-  const [author, setAuthor] = useState<Author | null>(null)
-  const [isMe, setIsMe] = useState(false)
-  const [state, setState] = useState<'loading' | 'ready' | 'missing' | 'failed'>('loading')
+  // Si ya se vio este perfil, aparece al instante y se actualiza por detras
+  const [saved] = useState(() => readScreen<Saved>(`profile:${userId ?? getSessionUserId()}`))
+  const [photos, setPhotos] = useState<WallPhoto[]>(saved?.photos ?? [])
+  const [author, setAuthor] = useState<Author | null>(saved?.author ?? null)
+  const [isMe, setIsMe] = useState(() => Boolean(saved) && (!userId || userId === getSessionUserId()))
+  const [state, setState] = useState<'loading' | 'ready' | 'missing' | 'failed'>(saved ? 'ready' : 'loading')
   const [viewing, setViewing] = useState<string | null>(null)
   const [tab, setTab] = useState<'posts' | 'tagged'>('posts')
   const [tagged, setTagged] = useState<WallPhoto[] | null>(null) // donde lo etiquetaron; se pide al abrir la pestaña
@@ -73,11 +78,15 @@ export default function ProfileView({ userId }: { userId?: string }) {
         setIsMe(target === mine)
         setState('ready')
       })
-      .catch(() => !cancelled && setState('failed'))
+      .catch(() => !cancelled && setState((s) => (s === 'ready' ? s : 'failed')))
     return () => {
       cancelled = true
     }
   }, [userId])
+
+  useEffect(() => {
+    if (state === 'ready' && author) saveScreen<Saved>(`profile:${userId ?? getSessionUserId()}`, { photos, author })
+  }, [state, photos, author, userId])
 
   const loadStory = useCallback(async () => {
     const target = userId ?? getSessionUserId()
@@ -297,7 +306,7 @@ export default function ProfileView({ userId }: { userId?: string }) {
           </div>
         ) : (
           <ul className="grid grid-cols-3 gap-0.5">
-            {shown.map((p) => (
+            {shown.map((p, i) => (
               <li key={p.id}>
                 <button
                   type="button"
@@ -305,8 +314,7 @@ export default function ProfileView({ userId }: { userId?: string }) {
                   aria-label={`Abrir publicación: ${p.caption ?? 'foto'}`}
                   className="group relative block aspect-square w-full overflow-hidden bg-ig-soft"
                 >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img loading="lazy" decoding="async" src={p.photoUrl} alt="" className="h-full w-full object-cover" />
+                  <Photo width="grid" loading={i < 15 ? 'eager' : 'lazy'} src={p.photoUrl} alt="" className="h-full w-full object-cover" />
                   {p.video && <Play size={18} fill="currentColor" aria-label="Video" className="absolute right-1.5 top-1.5 text-white drop-shadow" />}
                   <span className="absolute inset-0 flex items-center justify-center gap-4 bg-black/35 text-sm font-bold text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
                     <span className="flex items-center gap-1">
