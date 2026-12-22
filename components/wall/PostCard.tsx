@@ -4,6 +4,7 @@ import { useRef, useState } from 'react'
 import Link from 'next/link'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Heart, MessageCircle, MoreHorizontal, Send, UserRound } from 'lucide-react'
+import CaptionText from '@/components/tags/CaptionText'
 import TagBubbles from '@/components/tags/TagBubbles'
 import StoryRing from '@/components/wall/StoryRing'
 import { usePinchZoom } from '@/components/wall/usePinchZoom'
@@ -194,7 +195,7 @@ export default function PostCard({ photo, priority = false, hidePrompt = false, 
               {photo.authorName}
             </button>
             <CoupleBadge id={photo.authorId} compact className="mr-1.5" />
-            {photo.caption}
+            <CaptionText text={photo.caption} mentions={photo.mentions} onOpen={onOpenAuthor} />
             {long && !expanded && (
               <button type="button" onClick={() => setExpanded(true)} className="ml-1 text-ig-muted">
                 más

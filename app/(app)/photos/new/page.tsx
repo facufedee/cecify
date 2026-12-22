@@ -2,17 +2,18 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Camera, ChevronRight, Loader2, UserRound, X } from 'lucide-react'
+import { Camera, Loader2, X } from 'lucide-react'
+import CaptionInput from '@/components/tags/CaptionInput'
 import PhotoTagger from '@/components/tags/PhotoTagger'
+import TagRow from '@/components/tags/TagRow'
 import StoryRing from '@/components/wall/StoryRing'
 import PhotoEditor from '@/components/photo/PhotoEditor'
 import { authFetch } from '@/lib/client-auth'
 import { POST_ASPECTS, uploadPhoto } from '@/lib/client-photo'
 import type { PhotoPrompt } from '@/lib/db'
+import { mentionedIds, type Mention } from '@/lib/mentions'
 import { currentPrompt } from '@/lib/prompts'
 import { toTagInputs, type Tag } from '@/lib/tags'
-
-const CAPTION_MAX = 300
 
 export default function NewPostPage() {
   const router = useRouter()
@@ -43,6 +44,7 @@ export default function NewPostPage() {
       .catch(() => {})
   }, [])
 
+  const [people, setPeople] = useState<Mention[]>([])
   const [tags, setTags] = useState<Tag[]>([])
   const [tagging, setTagging] = useState(false)
   const [editing, setEditing] = useState<File | null>(null) // foto que se esta encuadrando
@@ -77,7 +79,7 @@ export default function NewPostPage() {
       const res = await authFetch('/api/photos', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ photoUrl: uploaded.url, caption, promptId: joining ? prompt?.id : undefined, tags: toTagInputs(tags) }),
+        body: JSON.stringify({ photoUrl: uploaded.url, caption, promptId: joining ? prompt?.id : undefined, tags: toTagInputs(tags), mentions: mentionedIds(caption, people) }),
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.error ?? 'No se pudo publicar')
@@ -171,36 +173,11 @@ export default function NewPostPage() {
           </div>
         )}
 
-        {uploaded && (
-          <button
-            type="button"
-            onClick={() => setTagging(true)}
-            disabled={uploading}
-            className="mt-3 flex w-full items-center gap-3 border-y border-ig-soft px-4 py-3 text-left text-sm active:bg-ig-soft disabled:opacity-50"
-          >
-            <UserRound size={20} aria-hidden />
-            <span className="shrink-0 font-semibold">Etiquetar personas</span>
-            <span className="min-w-0 flex-1 truncate text-right text-ig-muted">{tags.map((t) => t.name).join(', ')}</span>
-            <ChevronRight size={18} aria-hidden className="shrink-0 text-ig-muted" />
-          </button>
-        )}
+        {uploaded && <TagRow tags={tags} disabled={uploading} onClick={() => setTagging(true)} />}
 
         <div className="flex gap-3 px-4 py-4">
           <StoryRing src={myPhoto} size={36} ring={false} />
-          <div className="min-w-0 flex-1">
-            <textarea
-              value={caption}
-              onChange={(e) => setCaption(e.target.value)}
-              maxLength={CAPTION_MAX}
-              rows={4}
-              placeholder="Escribe un epígrafe..."
-              aria-label="Epígrafe"
-              className="w-full resize-none bg-transparent text-sm outline-none placeholder:text-ig-muted"
-            />
-            <p className="text-right text-xs text-ig-muted">
-              {caption.length}/{CAPTION_MAX}
-            </p>
-          </div>
+          <CaptionInput value={caption} onChange={setCaption} setPeople={setPeople} />
         </div>
 
         {error && (

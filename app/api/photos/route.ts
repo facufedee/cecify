@@ -1,13 +1,14 @@
 import { after as afterResponse } from 'next/server'
 import { getAuth, unauthorized } from '@/lib/api-auth'
 import { createPhoto, getAuthor, isBlockedBetween, listPhotos, listShuffledPhotos, listTaggedPhotos } from '@/lib/db'
+import { CAPTION_MAX } from '@/lib/photo-caption'
 import { rateLimit } from '@/lib/rate-limit'
 import { isOwnPhotoUrl } from '@/lib/storage'
-import { notifyTagged } from '@/lib/tag-notify'
+import { notifyPhotoPeople } from '@/lib/tag-notify'
+import { parseMentions } from '@/lib/mentions'
 import { MAX_TAGS, parseTags } from '@/lib/tags'
 import { isUuid, UUID_RE } from '@/lib/validators'
 
-const CAPTION_MAX = 300
 
 // Feed (mas nuevas primero). ?before=<iso> pagina; ?author=<userId> arma la grilla de un invitado;
 // ?tagged=<userId> trae aquellas donde lo etiquetaron; ?prompt=<id> trae las que responden a una consigna.
@@ -74,21 +75,24 @@ export async function POST(req: Request) {
     return Response.json({ error: 'Body inválido' }, { status: 400 })
   }
 
-  const { photoUrl, caption, promptId, tags: rawTags } = (body ?? {}) as Record<string, unknown>
+  const { photoUrl, caption, promptId, tags: rawTags, mentions: rawMentions } = (body ?? {}) as Record<string, unknown>
   if (typeof photoUrl !== 'string' || !isOwnPhotoUrl(photoUrl, auth.userId)) {
     return Response.json({ error: 'Foto inválida' }, { status: 400 })
   }
   if (promptId !== undefined && !isUuid(promptId)) return Response.json({ error: 'Consigna inválida' }, { status: 400 })
   const tags = parseTags(rawTags, MAX_TAGS)
   if (!tags) return Response.json({ error: 'Etiquetas inválidas' }, { status: 400 })
+  const mentions = parseMentions(rawMentions)
+  if (!mentions) return Response.json({ error: 'Menciones inválidas' }, { status: 400 })
   const text = typeof caption === 'string' ? caption.trim() : ''
   if (text.length > CAPTION_MAX) {
     return Response.json({ error: `El epígrafe admite hasta ${CAPTION_MAX} caracteres` }, { status: 400 })
   }
 
   try {
-    const photo = await createPhoto(auth.userId, photoUrl, text, promptId, tags)
-    afterResponse(() => notifyTagged(auth.userId, photo.id, photo.tags))
+    const photo = await createPhoto(auth.userId, photoUrl, text, promptId, tags, mentions)
+    const ids = (list: { userId: string }[]) => list.map((p) => p.userId)
+    afterResponse(() => notifyPhotoPeople(auth.userId, photo, ids(photo.tags), ids(photo.mentions)))
     return Response.json({ photo })
   } catch (error) {
     console.error('photos/create error:', error)

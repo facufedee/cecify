@@ -6,6 +6,7 @@ import { AnimatePresence } from 'framer-motion'
 import ActionSheet from '@/components/wall/ActionSheet'
 import { useSafety } from '@/components/safety/useSafety'
 import CommentsSheet from '@/components/wall/CommentsSheet'
+import EditPost from '@/components/wall/EditPost'
 import ShareSheet from '@/components/wall/ShareSheet'
 import { authFetch, getSessionUserId } from '@/lib/client-auth'
 import type { WallPhoto } from '@/lib/db'
@@ -19,6 +20,7 @@ export function usePostActions(photos: WallPhoto[], setPhotos: Dispatch<SetState
   const [sharing, setSharing] = useState<WallPhoto | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [menuFor, setMenuFor] = useState<WallPhoto | null>(null)
+  const [editing, setEditing] = useState<WallPhoto | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<WallPhoto | null>(null)
   const [error, setError] = useState<string | null>(null)
   // Al bloquear a alguien, sus fotos salen de la lista
@@ -123,13 +125,33 @@ export function usePostActions(photos: WallPhoto[], setPhotos: Dispatch<SetState
             }}
           />
         )}
+        {editing && (
+          <EditPost
+            key="edit"
+            photo={editing}
+            onClose={() => setEditing(null)}
+            onSaved={(photo) => {
+              patch(photo.id, photo)
+              setEditing(null)
+            }}
+          />
+        )}
         {menuFor && !confirmDelete && (
           <ActionSheet
             key="menu"
             onClose={() => setMenuFor(null)}
             actions={
               menuFor.authorId === myId
-                ? [{ label: 'Eliminar', destructive: true, onClick: () => setConfirmDelete(menuFor) }]
+                ? [
+                    {
+                      label: 'Editar',
+                      onClick: () => {
+                        setEditing(menuFor)
+                        setMenuFor(null)
+                      },
+                    },
+                    { label: 'Eliminar', destructive: true, onClick: () => setConfirmDelete(menuFor) },
+                  ]
                 : [
                     ...(menuFor.tags.some((t) => t.userId === myId)
                       ? [{ label: 'Quitarme de la publicación', destructive: true, onClick: () => void untagMe(menuFor) }]
